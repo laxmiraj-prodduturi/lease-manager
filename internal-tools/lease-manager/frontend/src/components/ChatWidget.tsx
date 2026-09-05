@@ -1,11 +1,28 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { api } from "../api/client";
+
+interface PendingAction {
+  actionType: string;
+  fields: Record<string, unknown>;
+}
 
 interface Message {
   role: "user" | "assistant";
   text: string;
   awaitingUploadLeaseId?: string | null;
   draftDownloadPath?: string | null;
+  pendingAction?: PendingAction | null;
+}
+
+function formatFieldLabel(key: string): string {
+  return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatFieldValue(value: unknown): string {
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "—";
+  if (value === "" || value === null || value === undefined) return "—";
+  return String(value);
 }
 
 export default function ChatWidget() {
@@ -16,14 +33,20 @@ export default function ChatWidget() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
+  const [resolvedPendingIndices, setResolvedPendingIndices] = useState<Set<number>>(new Set());
+  const messagesRef = useRef<HTMLDivElement>(null);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
+  useEffect(() => {
+    const el = messagesRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, sending]);
+
+  async function sendMessage(text: string, { showAsUserMessage = true } = {}) {
     if (!text || sending) return;
 
-    setMessages((prev) => [...prev, { role: "user", text }]);
-    setInput("");
+    if (showAsUserMessage) {
+      setMessages((prev) => [...prev, { role: "user", text }]);
+    }
     setSending(true);
     setError(null);
 
@@ -36,6 +59,9 @@ export default function ChatWidget() {
           text: res.reply,
           awaitingUploadLeaseId: res.awaiting_upload_lease_id,
           draftDownloadPath: res.draft_download_path,
+          pendingAction: res.pending_action
+            ? { actionType: res.pending_action.action_type, fields: res.pending_action.fields }
+            : null,
         },
       ]);
     } catch (e) {
@@ -43,6 +69,14 @@ export default function ChatWidget() {
     } finally {
       setSending(false);
     }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const text = input.trim();
+    if (!text) return;
+    setInput("");
+    await sendMessage(text);
   }
 
   async function handleUpload(leaseId: string, file: File) {
@@ -61,6 +95,16 @@ export default function ChatWidget() {
     }
   }
 
+  async function handlePendingActionChoice(index: number, confirmed: boolean) {
+    setResolvedPendingIndices((prev) => new Set(prev).add(index));
+    await sendMessage(
+      confirmed
+        ? "[User clicked Confirm on the proposed action]"
+        : "[User clicked Cancel on the proposed action]",
+      { showAsUserMessage: false }
+    );
+  }
+
   return (
     <div className="chat-widget">
       {open ? (
@@ -71,7 +115,7 @@ export default function ChatWidget() {
               ×
             </button>
           </div>
-          <div className="chat-messages">
+          <div className="chat-messages" ref={messagesRef}>
             {messages.length === 0 && (
               <p className="chat-hint">
                 Try "add a tenant", "generate a lease for...", or "list my leases".
@@ -79,9 +123,13 @@ export default function ChatWidget() {
             )}
             {messages.map((m, i) => (
               <div key={i} className={`chat-message chat-message-${m.role}`}>
-                <p>{m.text}</p>
+                <div className="chat-bubble">
+                  <ReactMarkdown>{m.text}</ReactMarkdown>
+                </div>
                 {m.draftDownloadPath && (
-                  <a href={m.draftDownloadPath}>Download lease draft</a>
+                  <a className="chat-download" href={m.draftDownloadPath}>
+                    Download lease draft
+                  </a>
                 )}
                 {m.awaitingUploadLeaseId && (
                   <label className="chat-upload">
@@ -96,6 +144,42 @@ export default function ChatWidget() {
                       }}
                     />
                   </label>
+                )}
+                {m.pendingAction && (
+                  <div className="chat-confirm-card">
+                    <div className="chat-confirm-title">
+                      Confirm: {formatFieldLabel(m.pendingAction.actionType)}
+                    </div>
+                    <dl className="chat-confirm-fields">
+                      {Object.entries(m.pendingAction.fields).map(([key, value]) => (
+                        <div key={key} className="chat-confirm-row">
+                          <dt>{formatFieldLabel(key)}</dt>
+                          <dd>{formatFieldValue(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {resolvedPendingIndices.has(i) ? (
+                      <p className="chat-hint">Sent.</p>
+                    ) : (
+                      <div className="chat-confirm-actions">
+                        <button
+                          type="button"
+                          disabled={sending}
+                          onClick={() => handlePendingActionChoice(i, true)}
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          className="chat-confirm-cancel"
+                          disabled={sending}
+                          onClick={() => handlePendingActionChoice(i, false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             ))}

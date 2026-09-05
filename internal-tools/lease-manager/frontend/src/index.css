@@ -347,27 +347,53 @@ button:disabled {
   background: var(--bg);
 }
 
-.chat-message p {
-  margin: 0;
+.chat-message {
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-bubble {
   padding: 0.55rem 0.85rem;
   border-radius: 14px;
   max-width: 85%;
-  line-height: 1.4;
+  line-height: 1.45;
   font-size: 0.92rem;
+}
+
+.chat-bubble p {
+  margin: 0;
+}
+
+.chat-bubble p + p {
+  margin-top: 0.5rem;
+}
+
+.chat-bubble ul,
+.chat-bubble ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.15rem;
+}
+
+.chat-bubble li + li {
+  margin-top: 0.2rem;
+}
+
+.chat-bubble strong {
+  font-weight: 700;
 }
 
 .chat-message-user {
   align-self: flex-end;
 }
 
-.chat-message-user p {
+.chat-message-user .chat-bubble {
   background: var(--accent);
   color: var(--accent-contrast);
   margin-left: auto;
   border-bottom-right-radius: 4px;
 }
 
-.chat-message-assistant p {
+.chat-message-assistant .chat-bubble {
   background: var(--surface);
   border: 1px solid var(--border);
   border-bottom-left-radius: 4px;
@@ -375,6 +401,13 @@ button:disabled {
 
 .chat-message-assistant a {
   color: var(--accent);
+}
+
+.chat-download {
+  align-self: flex-start;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .chat-hint {
@@ -389,6 +422,68 @@ button:disabled {
   font-size: 0.82rem;
   margin-top: 0.35rem;
   color: var(--text-muted);
+}
+
+.chat-confirm-card {
+  align-self: flex-start;
+  margin-top: 0.4rem;
+  width: 100%;
+  max-width: 85%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+
+.chat-confirm-title {
+  font-weight: 600;
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.chat-confirm-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.chat-confirm-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.chat-confirm-row dt {
+  color: var(--text-muted);
+}
+
+.chat-confirm-row dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 500;
+}
+
+.chat-confirm-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.chat-confirm-actions button {
+  flex: 1;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.chat-confirm-cancel {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.chat-confirm-cancel:hover:not(:disabled) {
+  background: var(--border);
 }
 
 .chat-input {

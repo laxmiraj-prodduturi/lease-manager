@@ -80,6 +80,7 @@ export const api = {
       reply: string;
       awaiting_upload_lease_id: string | null;
       draft_download_path: string | null;
+      pending_action: { action_type: string; fields: Record<string, unknown> } | null;
     }>("/chat", {
       method: "POST",
       body: JSON.stringify({ session_id: sessionId, message }),
