@@ -75,6 +75,16 @@ export const api = {
 
   draftDownloadUrl: (leaseId: string) => `/api/leases/${leaseId}/draft`,
 
+  chat: (sessionId: string, message: string) =>
+    request<{
+      reply: string;
+      awaiting_upload_lease_id: string | null;
+      draft_download_path: string | null;
+    }>("/chat", {
+      method: "POST",
+      body: JSON.stringify({ session_id: sessionId, message }),
+    }),
+
   uploadSignedLease: async (leaseId: string, file: File): Promise<Lease> => {
     const formData = new FormData();
     formData.append("file", file);

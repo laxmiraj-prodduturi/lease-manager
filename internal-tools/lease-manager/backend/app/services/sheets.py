@@ -182,6 +182,33 @@ def add_lease(
     return row
 
 
+def create_leases(
+    property_id: str,
+    tenant_ids: list[str],
+    template_used: str,
+    rent: float,
+    lease_start: str,
+    lease_end: str,
+    notes: str = "",
+) -> list[dict]:
+    """Validates the property/tenants exist, then creates one lease row per
+    tenant id (so roommates each get their own signed-doc slot).
+
+    Raises LookupError if the property or none of the tenant_ids are found.
+    """
+    if get_property(property_id) is None:
+        raise LookupError(f"No property found with id {property_id}")
+
+    tenants = get_tenants_by_ids(tenant_ids)
+    if not tenants:
+        raise LookupError(f"No matching tenants found for ids {tenant_ids}")
+
+    return [
+        add_lease(tenant["tenant_id"], property_id, template_used, rent, lease_start, lease_end, notes)
+        for tenant in tenants
+    ]
+
+
 def get_lease(lease_id: str) -> dict | None:
     return next(
         (l for l in _worksheet_records(LEASES_TAB) if l["lease_id"] == lease_id),

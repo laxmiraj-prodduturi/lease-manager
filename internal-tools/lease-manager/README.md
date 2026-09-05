@@ -8,8 +8,12 @@ implements.
 ## Architecture
 
 ```
-frontend/   Vite + React + TypeScript SPA (4 pages, no state library)
-backend/    FastAPI thin API layer over Sheets + GCS + docx templating
+frontend/   Vite + React + TypeScript SPA: a Properties dashboard page + a
+            chat widget for everything else (add tenant, generate lease,
+            list leases, upload signed doc)
+backend/    FastAPI thin API layer over Sheets + GCS + docx templating,
+            plus a Google ADK chat agent (OpenAI via LiteLLM) that calls
+            the same service functions as the REST endpoints
 ```
 
 No database. The backend reads/writes two Google Sheets on every request
@@ -29,11 +33,14 @@ Browser (React) ──HTTP/JSON──▶ FastAPI ──▶ Google Sheets API (Pr
 
 ## Backend setup
 
+Requires **Python 3.11+** (the chat agent's dependencies use newer `typing`
+features that don't exist on 3.10):
+
 ```
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in both spreadsheet IDs, bucket name, service account path
+cp .env.example .env   # fill in spreadsheet IDs, bucket name, service account path, OpenAI key
 ```
 
 You'll need a Google service account with:
@@ -78,6 +85,7 @@ backend on port 8000 (see `vite.config.ts`).
 | GET    | `/api/leases`                | List all leases                             |
 | GET    | `/api/leases/{id}/draft`    | Stream a freshly rendered draft `.docx`     |
 | POST   | `/api/leases/{id}/signed`   | Upload signed PDF → GCS, mark lease signed  |
+| POST   | `/api/chat`                  | One chat turn with the lease-manager agent  |
 
 ## Not built (matches spec's non-goals)
 

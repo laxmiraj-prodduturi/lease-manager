@@ -18,27 +18,18 @@ def get_leases():
 
 @router.post("/generate", response_model=Lease)
 def generate_lease(payload: LeaseGenerateRequest):
-    property_ = sheets.get_property(payload.property_id)
-    if property_ is None:
-        raise HTTPException(status_code=404, detail="Property not found")
-
-    tenants = sheets.get_tenants_by_ids(payload.tenant_ids)
-    if not tenants:
-        raise HTTPException(status_code=404, detail="No matching tenants found")
-
-    # One lease row per tenant, so roommates each have their own signed-doc slot.
-    created = [
-        sheets.add_lease(
-            tenant["tenant_id"],
+    try:
+        created = sheets.create_leases(
             payload.property_id,
+            payload.tenant_ids,
             TEMPLATE_NAME,
             payload.rent,
             payload.lease_start,
             payload.lease_end,
             payload.notes or "",
         )
-        for tenant in tenants
-    ]
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     return created[0]
 
 

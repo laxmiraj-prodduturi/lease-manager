@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     gcs_bucket_name: str = ""
     lease_template_path: str = "./templates/lease_template.docx"
     cors_origin: str = "http://localhost:5173"
+    openai_api_key: str = ""
 
     class Config:
         env_file = ".env"

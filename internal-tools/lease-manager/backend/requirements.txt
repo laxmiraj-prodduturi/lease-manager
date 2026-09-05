@@ -1,9 +1,11 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-pydantic==2.9.2
-pydantic-settings==2.5.2
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+pydantic==2.13.5
+pydantic-settings==2.15.0
 gspread==6.1.2
-google-auth==2.34.0
+google-auth==2.57.1
 google-cloud-storage==2.18.2
 docxtpl==0.18.0
 python-multipart==0.0.9
+google-adk==2.8.0
+litellm==1.99.0
