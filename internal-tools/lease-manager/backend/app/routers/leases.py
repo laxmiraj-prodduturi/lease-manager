@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 
 from app.dependencies import get_current_owner_id
 from app.models import Lease, LeaseGenerateRequest
-from app.services import db, gcs
+from app.services import db, storage
 from app.services.lease_pdf import build_pdf
 from app.services.lease_pipeline import MissingTemplateError, build_pipeline_answers, load_field_schema, merge_answers
 from app.services.lease_validation import validate_answers
@@ -131,9 +131,9 @@ async def upload_signed_lease(
         raise HTTPException(status_code=404, detail="Lease not found")
 
     content = await file.read()
-    gcs_path = gcs.upload_signed_lease(
+    uri = await storage.upload_signed_lease(
         owner_id, lease["property_id"], lease["tenant_id"], file.filename, content
     )
-    await db.update_lease_signed(owner_id, lease_id, gcs_path)
+    await db.update_lease_signed(owner_id, lease_id, uri)
 
     return await db.get_lease(owner_id, lease_id)

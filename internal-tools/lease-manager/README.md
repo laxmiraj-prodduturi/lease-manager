@@ -25,7 +25,7 @@ frontend/   Vite + React + TypeScript SPA: Login/Signup, a Properties
             unsaved-change tracking), a lease Review & Finish page, and a
             chat widget for everything else (add tenant, generate lease,
             list leases, upload signed doc)
-backend/    FastAPI + MongoDB (Motor, async) + GCS + a pure-Python
+backend/    FastAPI + MongoDB (Motor, async) + S3 + a pure-Python
             (reportlab) lease-PDF renderer, plus a Google ADK chat agent
             (OpenAI via LiteLLM) whose tools are owner-scoped closures over
             the same data-access functions the REST endpoints use
@@ -38,8 +38,8 @@ never a bare unique key on the human-readable slugs (`property_id`,
 `tenant_id`, `lease_id`) since those aren't unique across owners. Auth is
 email/password with an httpOnly JWT session cookie
 (`app/routers/auth.py`); every route resolves the caller via
-`Depends(get_current_owner_id)`. Signed PDFs go to a GCS bucket under an
-`{owner_id}/...` prefix; the lease record stores the `gs://` path back.
+`Depends(get_current_owner_id)`. Signed PDFs go to an S3 bucket under an
+`{owner_id}/...` key prefix; the lease record stores the `s3://` URI back.
 The final lease PDF itself is never persisted as a file — it's re-rendered
 on demand each time someone downloads it, from the current property/tenant/
 lease data plus the owner's `standard_templates` document and whatever
@@ -50,13 +50,32 @@ keep in sync.
 Browser (React) ──HTTP/JSON──▶ FastAPI ──▶ MongoDB (owners/properties/tenants/leases/standard_templates)
       ▲                              │
       └── httpOnly session cookie ───┘
-                                       └──▶ GCS (signed lease PDFs, owner-prefixed)
+                                       └──▶ S3 (signed lease PDFs, owner-prefixed keys)
                                        └──▶ reportlab (renders the final lease PDF, in-process)
 ```
 
 A one-time migration script (`backend/scripts/migrate_sheets_to_mongo.py`)
 exists for loading data out of the original Sheets-based version into
 MongoDB as a new owner account — not part of the app's runtime.
+
+## First-time setup
+
+`./setup.sh` gets a fresh clone running: installs and starts MongoDB
+(Homebrew on macOS; on Linux it tells you the systemd/Docker command rather
+than guessing), creates the Python virtualenv and installs dependencies,
+copies `backend/.env` from the example **with a generated `JWT_SECRET`**,
+and installs the frontend's npm packages. It's idempotent — every step
+checks first, and it never overwrites an existing `.env`.
+
+```
+./setup.sh        # then fill in OPENAI_API_KEY / S3_* / GOOGLE_PLACES_API_KEY
+./dev.sh
+```
+
+There's no database or schema step: MongoDB creates the database and
+collections on first write, and the app builds every index at startup via
+`db.init_indexes()` in `app/main.py`'s lifespan hook. Create the first
+owner account through the app's own Sign up screen.
 
 ## Running both (quick start)
 
@@ -81,7 +100,7 @@ requirements.txt` runs (e.g. a plain AWS EC2/ECS box):
 cd backend
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in MongoDB URI, JWT secret, GCS bucket, service account path, OpenAI key
+cp .env.example .env   # fill in MongoDB URI, JWT secret, S3 bucket + credentials, OpenAI key
 ```
 
 Requires a running MongoDB instance (`MONGO_URI`/`MONGO_DB_NAME` in
@@ -90,10 +109,20 @@ start mongodb-community`. No schema migrations needed; indexes are created
 automatically on startup (`db.init_indexes()` in `app/main.py`'s lifespan
 hook).
 
-You'll need a Google service account with `Storage Object Admin` (or
-narrower) on the GCS bucket — Sheets access is no longer required for the
-running app, only for the one-time migration script if importing legacy
-data.
+Signed leases and uploaded documents go to **S3** (`app/services/storage.py`)
+— set `S3_BUCKET_NAME` plus credentials in `.env`. Any S3-compatible
+service works: set `S3_ENDPOINT_URL` for Cloudflare R2, MinIO or Backblaze
+B2, or leave it empty for AWS. Omit the key/secret to use boto3's normal
+credential chain (an instance/task IAM role, `~/.aws/credentials`, `AWS_*`
+env vars) instead of long-lived keys.
+
+Every object key is prefixed with the owning `owner_id`, and each operation
+that addresses an existing object re-checks that prefix against the caller,
+so a stored `s3://` reference is never treated as an authorisation token
+even though it round-trips through the client.
+
+The running app needs no Google service account and no GCP resources —
+that file is only read by the one-time Sheets migration script.
 
 Final leases are generated as a single PDF (`app/services/lease_pdf.py`) -
 the real, full-legal-text CA residential lease package (C.A.R. Form RLMM
@@ -189,7 +218,7 @@ All routes below except `/api/auth/*` require an authenticated session
 | GET    | `/api/leases/{id}/draft`    | Stream a freshly rendered final lease `.pdf`|
 | GET    | `/api/leases/{id}/review`   | Field schema + this lease's current answers |
 | POST   | `/api/leases/{id}/answers`  | Save the review form's answers for a lease  |
-| POST   | `/api/leases/{id}/signed`   | Upload signed PDF → GCS, mark lease signed  |
+| POST   | `/api/leases/{id}/signed`   | Upload signed PDF → S3, mark lease signed   |
 | GET    | `/api/settings`              | Landlord identity + standing lease policy  |
 | POST   | `/api/settings`              | Save landlord identity + standing policy   |
 | POST   | `/api/documents/analyze`    | Classify + extract fields from an upload   |

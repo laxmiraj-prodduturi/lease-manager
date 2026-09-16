@@ -367,7 +367,7 @@ async def add_insurance_record(
     coverage_amount: float,
     effective_date: str,
     expiration_date: str,
-    gcs_path: str,
+    storage_uri: str,
 ) -> dict:
     row = {
         "insurance_id": _new_id("ins"),
@@ -377,7 +377,7 @@ async def add_insurance_record(
         "coverage_amount": coverage_amount,
         "effective_date": effective_date,
         "expiration_date": expiration_date,
-        "gcs_path": gcs_path,
+        "storage_uri": storage_uri,
         "uploaded_date": date.today().isoformat(),
     }
     await _db().insurance_records.insert_one({**row, "owner_id": _oid(owner_id)})

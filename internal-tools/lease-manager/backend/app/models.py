@@ -105,7 +105,7 @@ class InsuranceRecord(BaseModel):
     coverage_amount: float = 0
     effective_date: str = ""
     expiration_date: str = ""
-    gcs_path: str = ""
+    storage_uri: str = ""
     uploaded_date: str = ""
 
 
@@ -125,14 +125,14 @@ class DocumentAnalysisResult(BaseModel):
 
 class DocumentAnalysisResponse(DocumentAnalysisResult):
     matched_lease_id: Optional[str] = None
-    gcs_path: str
+    storage_uri: str
     filename: str
 
 
 class DocumentApplyRequest(BaseModel):
     confirmed: bool
     document_type: DocumentType
-    gcs_path: str
+    storage_uri: str
     matched_property_id: Optional[str] = None
     matched_lease_id: Optional[str] = None
     provider: str = ""
