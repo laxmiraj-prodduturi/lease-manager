@@ -23,8 +23,9 @@ continuation of this plan.
 - Browse the data: MongoDB Compass is installed
   (`/Applications/MongoDB Compass.app`) — connect to `mongodb://localhost:27017`,
   database `lease_manager`. No auth configured on the local instance.
-- Log into the app at `http://localhost:5173` as the migrated owner:
-  `laxmiraj.p@gmail.com` (password set at migration time — not recorded here).
+- Log into the app at `http://127.0.0.1:5180` as the migrated owner
+  (whatever email the migration was run with; the password was set at
+  migration time and is not recorded here).
 - Backend `.env` already has `MONGO_URI`, `MONGO_DB_NAME`, `JWT_SECRET`, etc.
   filled in from Milestones 1-2.
 
@@ -113,9 +114,9 @@ Pulled forward into Milestone 1/2 since `leases.py`'s signed-upload route needed
 
 ## Migration script — `backend/scripts/migrate_sheets_to_mongo.py` (done, already run)
 
-One-time, run manually. Reads the Properties/Tenants/Leases/Insurance tabs via the existing `sheets.py` tab-readers, creates owner #1 (`--email`/`--password`/`--name` args), seeds their `standard_templates`, and inserts every row with `owner_id` attached — upserted by `(owner_id, slug)` so re-runs are idempotent. Already run once: owner `laxmiraj.p@gmail.com` (owner_id `6aa5ac93013f671b5c37c47a`), 5 properties, 3 tenants, 3 leases loaded and verified against the pre-migration Sheets output.
+One-time, run manually. Reads the Properties/Tenants/Leases/Insurance tabs via the existing `sheets.py` tab-readers, creates owner #1 (`--email`/`--password`/`--name` args), seeds their `standard_templates`, and inserts every row with `owner_id` attached — upserted by `(owner_id, slug)` so re-runs are idempotent. Already run once for the first owner account: 5 properties, 3 tenants, 3 leases loaded and verified against the pre-migration Sheets output.
 
-Note: once Milestone 4 removed the `LANDLORD_*` constants from `lease_pipeline.py` (replaced by per-owner templates), the migration script's seed values were inlined directly into the script itself rather than imported — it's a historical snapshot of one landlord's identity for this one migration, not live app config, so it shouldn't depend on a module that no longer has those constants.
+Note: once Milestone 4 removed the `LANDLORD_*` constants from `lease_pipeline.py` (replaced by per-owner templates), the migration script takes the landlord identity as command-line flags (prompting for anything omitted) rather than importing it — the identity belongs to whoever runs the migration, not to the repo.
 
 ## New dependencies — added
 

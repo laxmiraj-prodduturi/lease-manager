@@ -106,6 +106,17 @@ final PDF. Standing policy defaults (late fees, parking policy, insurance
 requirements, etc.) and landlord identity are per-owner, editable via the
 Settings page / `GET`+`POST /api/settings`.
 
+No landlord identity is hardcoded anywhere in the app - the lease's entire
+housing-provider block (entity name and checkbox, both signature slots and
+their printed names, the authorized-signer line, and the signature-block
+Address/City/State/Zip boxes) renders from the logged-in owner's
+`standard_templates` document via ordinary `{{token}}`s in
+`lease_pipeline/templates/main.tpl.txt`. An owner who fills in only the
+five required identity fields gets a valid lease with the optional boxes
+blank; the signer title defaults to "Trustee" only when an entity name is
+set, and the signature-block address falls back to the single combined
+mailing address when it hasn't been split into parts.
+
 A property held by a trust, LLC, corporation, estate or partnership has an
 optional `landlord_entity_name` in Settings - the first field under
 Landlord Identity. Filling it in ticks the lease's ENTITY HOUSING PROVIDER

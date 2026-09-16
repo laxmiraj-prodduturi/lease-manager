@@ -175,6 +175,13 @@
         {"id": "landlord_entity_name", "q": "Full entity name, if the property is held by a trust/LLC/corporation?", "type": "text", "optional": true},
         {"id": "hp1_name", "q": "Printed name of Housing Provider (signer 1)?", "type": "text"},
         {"id": "hp1_phone", "q": "Housing Provider phone?", "type": "text", "optional": true},
+        {"id": "hp_signer_1", "q": "Legally authorized signer 1 (entity housing provider)?", "type": "text", "optional": true},
+        {"id": "hp_signer_2", "q": "Legally authorized signer 2 (entity housing provider)?", "type": "text", "optional": true},
+        {"id": "hp2_name", "q": "Printed name of Housing Provider (signer 2)?", "type": "text", "optional": true},
+        {"id": "hp_address_street", "q": "Housing Provider street address (signature block)?", "type": "text", "optional": true},
+        {"id": "hp_address_city", "q": "Housing Provider city?", "type": "text", "optional": true},
+        {"id": "hp_address_state", "q": "Housing Provider state?", "type": "text", "optional": true},
+        {"id": "hp_address_zip", "q": "Housing Provider ZIP?", "type": "text", "optional": true},
         {"id": "hp1_email", "q": "Housing Provider email?", "type": "text", "optional": true}
       ]
     },

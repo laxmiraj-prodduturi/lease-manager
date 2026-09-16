@@ -1,18 +1,25 @@
 """One-time migration: reads the current Properties/Tenants/Leases/Insurance
 Google Sheets and loads them into MongoDB as the first real owner account.
 
-Also seeds that owner's `standard_templates` document from this landlord's
-original hardcoded lease_pipeline.py values (the landlord identity +
-standing lease-policy defaults, as they stood before that module was
-reworked to read per-owner templates instead) - this is how the first real
-template gets correct values, not placeholders. The values below are a
-historical snapshot for this one migration, not live app config.
+Also seeds that owner's `standard_templates` document: the landlord
+identity comes from the flags below (no identity is baked into this
+script - it belongs to whoever runs the migration), and the standing
+lease-policy defaults come from lease_pipeline.DEFAULT_STANDING_DEFAULTS.
+Everything seeded here is editable afterwards in the app's Settings page.
 
 Run manually, not imported by the app at runtime:
 
     cd backend && source .venv/bin/activate
-    python -m scripts.migrate_sheets_to_mongo --email you@example.com --password ... --name "Your Name"
+    python -m scripts.migrate_sheets_to_mongo \
+        --email you@example.com --name "Your Name" \
+        --landlord-name "Full legal name as it appears on a signed lease" \
+        --landlord-short-name "Name for 'payable to' lines" \
+        --landlord-address "123 Main St, Town, CA 90000" \
+        --landlord-phone "555-555-5555" \
+        --signer-name "Whoever signs the lease"
     python -m scripts.migrate_sheets_to_mongo --dry-run   # preview counts only, no writes
+
+Any identity flag left off is prompted for interactively.
 
 Upserts by (owner_id, slug), so re-running is safe/idempotent.
 """
@@ -24,16 +31,17 @@ import sys
 
 from app.services import auth, db, sheets
 
-# This landlord's identity, as it was hardcoded in lease_pipeline.py before
-# that module moved to per-owner templates. Kept here, not in the app,
-# since this is historical seed data for one migration, not live config.
-LANDLORD_NAME = "The Prodduturi Revocable Trust, Laxmi Raj Reddy & Mamatha Prodduturi, Trustees"
-LANDLORD_SHORT_NAME = "The Prodduturi Revocable Trust"
-LANDLORD_ADDRESS = "16921 Van Gogh Dr, Lathrop, CA 95330"
-LANDLORD_PHONE = "408-409-9303"
-LANDLORD_TRUSTEE_1 = "Laxmi Raj Reddy"
+# flag name -> (template field, prompt text). Drives both the argparse
+# flags and the interactive fallback, so the two can't drift.
+IDENTITY_PROMPTS = {
+    "landlord_name": ("landlord_name", "Full legal landlord name (as it appears on a signed lease)"),
+    "landlord_short_name": ("landlord_short_name", "Short landlord name (for 'payable to' lines)"),
+    "landlord_address": ("landlord_address", "Landlord mailing address"),
+    "landlord_phone": ("landlord_phone", "Landlord phone number"),
+    "signer_name": ("landlord_trustee_1", "Printed name of whoever signs the lease"),
+}
 
-# The hardcoded standing-policy defaults from build_pipeline_answers(),
+# The standing-policy defaults from build_pipeline_answers(),
 # lifted out verbatim so the first template reflects this landlord's actual
 # current policy rather than placeholders.
 STANDING_DEFAULTS = {
@@ -65,7 +73,7 @@ STANDING_DEFAULTS = {
 }
 
 
-async def migrate(email: str, password: str, name: str, dry_run: bool) -> None:
+async def migrate(email: str, password: str, name: str, identity: dict, dry_run: bool) -> None:
     properties = sheets._worksheet_records(sheets.PROPERTIES_TAB)
     tenants = sheets._worksheet_records(sheets.TENANTS_TAB)
     leases = sheets._worksheet_records(sheets.LEASES_TAB)
@@ -94,16 +102,9 @@ async def migrate(email: str, password: str, name: str, dry_run: bool) -> None:
 
     await db.upsert_standard_template(
         owner_id,
-        {
-            "landlord_name": LANDLORD_NAME,
-            "landlord_short_name": LANDLORD_SHORT_NAME,
-            "landlord_address": LANDLORD_ADDRESS,
-            "landlord_phone": LANDLORD_PHONE,
-            "landlord_trustee_1": LANDLORD_TRUSTEE_1,
-            "standing_defaults": STANDING_DEFAULTS,
-        },
+        {**identity, "standing_defaults": STANDING_DEFAULTS},
     )
-    print("Seeded standard_templates from lease_pipeline.py constants.")
+    print("Seeded standard_templates with the identity given on the command line.")
 
     mongo_db = db._db()
 
@@ -160,6 +161,12 @@ def main() -> None:
     parser.add_argument("--email")
     parser.add_argument("--password")
     parser.add_argument("--name")
+    # Landlord identity for the seeded template. Deliberately not defaulted:
+    # this script is run by whoever owns the data, and baking one person's
+    # legal name, address and phone number into a shared repo is how that
+    # ends up on someone else's lease.
+    for flag, prompt in IDENTITY_PROMPTS.items():
+        parser.add_argument(f"--{flag.replace('_', '-')}")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -171,7 +178,15 @@ def main() -> None:
         if not args.name:
             args.name = input("Owner display name: ").strip()
 
-    asyncio.run(migrate(args.email, args.password, args.name, args.dry_run))
+    identity = {}
+    if not args.dry_run:
+        for flag, (field, prompt) in IDENTITY_PROMPTS.items():
+            value = getattr(args, flag) or input(f"{prompt}: ").strip()
+            if not value:
+                sys.exit(f"{prompt} is required - the lease can't be rendered without it.")
+            identity[field] = value
+
+    asyncio.run(migrate(args.email, args.password, args.name, identity, args.dry_run))
 
 
 if __name__ == "__main__":

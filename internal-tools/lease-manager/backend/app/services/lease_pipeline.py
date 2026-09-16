@@ -39,7 +39,28 @@ ADDITIONAL_LANDLORD_NAME_FIELDS = [
 # individually-owned property.
 ENTITY_NAME_FIELD = "landlord_entity_name"
 
-OPTIONAL_IDENTITY_FIELDS = [ENTITY_NAME_FIELD] + ADDITIONAL_LANDLORD_NAME_FIELDS
+# The signature block of the lease (C.A.R. paragraph 52B) needs more than
+# the single combined mailing address: the form has separate Address /
+# City / State / Zip boxes, a second signer slot, and a title for whoever
+# signs. All optional - an owner who fills in none of them still gets a
+# valid lease with those boxes left blank.
+ADDRESS_PART_FIELDS = [
+    "landlord_address_street",
+    "landlord_address_city",
+    "landlord_address_state",
+    "landlord_address_postal_code",
+]
+
+SIGNER_FIELDS = [
+    "landlord_trustee_2",
+    "landlord_signer_title",
+]
+
+DEFAULT_SIGNER_TITLE = "Trustee"
+
+OPTIONAL_IDENTITY_FIELDS = (
+    [ENTITY_NAME_FIELD] + ADDITIONAL_LANDLORD_NAME_FIELDS + ADDRESS_PART_FIELDS + SIGNER_FIELDS
+)
 
 ALL_IDENTITY_FIELDS = IDENTITY_FIELDS + OPTIONAL_IDENTITY_FIELDS
 
@@ -103,6 +124,21 @@ def format_name_list(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def housing_provider_address_parts(identity: dict) -> dict:
+    """The four signature-block address boxes for this owner. When none of
+    the structured parts are set, the whole combined mailing address goes
+    in the street box and the rest stay blank - better than an empty
+    address on a signed lease.
+    """
+    parts = {
+        key.removeprefix("landlord_address_"): str(identity.get(key) or "").strip()
+        for key in ADDRESS_PART_FIELDS
+    }
+    if not any(parts.values()):
+        parts["street"] = str(identity.get("landlord_address") or "").strip()
+    return parts
+
+
 def _format_date(iso_date: str) -> str:
     """'2026-09-06' -> 'September 6, 2026', matching the template's date style."""
     d = datetime.date.fromisoformat(iso_date)
@@ -139,6 +175,19 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
     # makes a lease hard to enforce.
     housing_provider_name = format_name_list(landlord_legal_names(identity))
     entity_name = str(identity.get(ENTITY_NAME_FIELD) or "").strip()
+    signer_2 = str(identity.get("landlord_trustee_2") or "").strip()
+    # "Trustee" is only a sensible default when the property is actually
+    # held by an entity; an individually-owned property signs under a plain
+    # name. Either way an owner can state their own title in Settings.
+    signer_title = str(identity.get("landlord_signer_title") or "").strip()
+    if not signer_title and entity_name:
+        signer_title = DEFAULT_SIGNER_TITLE
+
+    def _with_title(name: str) -> str:
+        if not name:
+            return ""
+        return f"{name}, {signer_title}" if signer_title else name
+    address_parts = housing_provider_address_parts(identity)
 
     today = datetime.date.today().isoformat()
     occupants = tenant.get("occupants") or tenant["name"]
@@ -217,8 +266,21 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
         "tenant1_name": tenant["name"],
         "tenant1_email": tenant.get("email", ""),
         "tenant1_phone": tenant.get("phone", ""),
-        "hp1_name": f"{identity['landlord_trustee_1']}, Trustee",
+        "hp1_name": _with_title(identity["landlord_trustee_1"]),
         "hp1_phone": identity["landlord_phone"],
+        "hp2_name": _with_title(signer_2),
+        # Paragraph 52A's authorized-signer line belongs to the *entity*
+        # block, so it stays blank for an individually-owned property
+        # rather than naming signers under an unticked heading.
+        "hp_signer_1": identity["landlord_trustee_1"] if entity_name else "",
+        "hp_signer_2": signer_2 if entity_name else "",
+        # Signature-block address boxes. Falls back to the single combined
+        # mailing address in the street box when the owner hasn't split it
+        # out, rather than printing nothing.
+        "hp_address_street": address_parts["street"],
+        "hp_address_city": address_parts["city"],
+        "hp_address_state": address_parts["state"],
+        "hp_address_zip": address_parts["postal_code"],
         # Mold defaults to the recommended "none known" disclosure - that's
         # just describing the landlord's own current knowledge, not a fact
         # requiring outside verification, so it's safe to default.

@@ -237,16 +237,16 @@ A. [[CB:is_entity_provider:yes]] ENTITY HOUSING PROVIDER:
 (1) Non-Individual (entity) Housing Provider: One or more Housing Providers is a trust, corporation, LLC, probate estate, partnership, holding a power of attorney or other entity.
 (2) Full entity name: {{landlord_entity_name}}.
 (3) Contractual Identity of Housing Provider: _____________________________________________________________.
-(4) Legally Authorized Signer(s): _____________________________________________________________, _____________________________________________________________.
+(4) Legally Authorized Signer(s): {{hp_signer_1}}, {{hp_signer_2}}.
 B. HOUSING PROVIDER SIGNATURE(S):
 (Signature) By _____________________________________________________________ Date: _____________________
 Printed name of Housing Provider: {{hp1_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
-Address _____________________________________ City _____________________ State _______ Zip _____________________
+Address {{hp_address_street}} City {{hp_address_city}} State {{hp_address_state}} Zip {{hp_address_zip}}
 Telephone {{hp1_phone}} Text _____________________ E-mail {{hp1_email}}
 
 (Signature) By _____________________________________________________________ Date: _____________________
-Printed name of Housing Provider: _____________________________________________________________
+Printed name of Housing Provider: {{hp2_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address _____________________________________ City _____________________ State _______ Zip _____________________
 Telephone _____________________ Text _____________________ E-mail _____________________________________

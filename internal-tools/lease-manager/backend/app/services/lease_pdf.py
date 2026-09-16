@@ -202,56 +202,6 @@ def fill_all_templates(answers: dict) -> dict[str, str]:
     }
 
 
-# ---------------------------------------------------------------------------
-# Manual patches for this landlord's trust details - not tokenized in
-# main.tpl.txt, so patched directly into the filled text. See
-# lease_pipeline/SKILL.md's "Standing defaults" section for why these
-# specific paragraphs need hand-patching for The Prodduturi Revocable Trust.
-# ---------------------------------------------------------------------------
-
-LANDLORD_ADDRESS_STREET = "16921 Van Gogh Dr"
-LANDLORD_ADDRESS_CITY = "Lathrop"
-LANDLORD_ADDRESS_STATE = "CA"
-LANDLORD_ADDRESS_ZIP = "95330"
-LANDLORD_TRUSTEE_1 = "Laxmi Raj Reddy"
-LANDLORD_TRUSTEE_2 = "Mamatha Prodduturi"
-
-
-def _patch_housing_provider_block(main_txt: str) -> str:
-    # Anchored on the text alone, not on the checkbox character: the entity
-    # box is now driven by the owner's own settings ([[CB:is_entity_provider]]
-    # in main.tpl.txt), so by this point it may already be ☑ or ☐. The
-    # entity name is likewise a {{landlord_entity_name}} token now - both
-    # used to be stamped here from module constants, which meant every
-    # owner's lease printed one particular landlord's trust name.
-    anchor = "ENTITY HOUSING PROVIDER:"
-    idx = main_txt.find(anchor)
-    if idx == -1:
-        return main_txt
-    head, tail = main_txt[:idx], main_txt[idx:]
-
-    tail = tail.replace(
-        "(4) Legally Authorized Signer(s): " + "_" * 61 + ", " + "_" * 61 + ".",
-        f"(4) Legally Authorized Signer(s): {LANDLORD_TRUSTEE_1}, {LANDLORD_TRUSTEE_2}.",
-        1,
-    )
-    tail = tail.replace(
-        "Printed name of Housing Provider: " + "_" * 61,
-        f"Printed name of Housing Provider: {BOLD_START}{LANDLORD_TRUSTEE_2}, Trustee{BOLD_END}",
-        1,
-    )
-    address_blank = (
-        "Address " + "_" * 37 + " City " + "_" * 21 + " State " + "_" * 7 + " Zip " + "_" * 21
-    )
-    address_filled = (
-        f"Address {LANDLORD_ADDRESS_STREET} City {LANDLORD_ADDRESS_CITY} "
-        f"State {LANDLORD_ADDRESS_STATE} Zip {LANDLORD_ADDRESS_ZIP}"
-    )
-    tail = tail.replace(address_blank, address_filled)
-
-    return head + tail
-
-
 def _patch_additional_provisions(main_txt: str, notes: str) -> str:
     if not notes:
         return main_txt
@@ -619,7 +569,6 @@ def build_pdf(
 ) -> bytes:
     _register_fonts()
     filled = fill_all_templates(answers)
-    filled["main.tpl.txt"] = _patch_housing_provider_block(filled["main.tpl.txt"])
     filled["main.tpl.txt"] = _patch_additional_provisions(filled["main.tpl.txt"], notes)
 
     styles = _styles()
