@@ -1,0 +1,23 @@
+@@TITLE@@BED BUG DISCLOSURE
+@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement
+
+The following terms and conditions are hereby incorporated in and made a part of the Residential Lease or Month-to-Month Rental Agreement, ☐ OR Residential Lease After Sale, ☐ Other _____________________________________________________________ ("Agreement"), dated {{agreement_date}}, on property known as {{premises_address}}, in which {{tenant_names}} is referred to as "Tenant" and {{housing_provider_name}} is referred to as "Housing Provider".
+
+@@SEC@@INFORMATION ABOUT BED BUGS:
+1. Bed Bug Appearance: Bed bugs have six legs; adults are about 1/4 inch, reddish-brown, and do not fly.
+2. Life Cycle and Reproduction: An average bed bug lives about 10 months; females lay 1–5 eggs per day; bed bugs reach adulthood in about 21 days.
+3. Bed bugs can survive for months without feeding.
+4. Bed Bug Bites: Most people are bitten while asleep and may not notice for days, if at all.
+5. Common signs: small reddish fecal spots on mattresses/linens/walls; molted skins, eggs or eggshells; a sweet odor in heavy infestations; red, itchy bite marks.
+6. For more information, see the websites of the U.S. Environmental Protection Agency and the National Pest Management Association.
+7. Tenant shall report suspected infestations to Housing Provider or Property Manager at the address, email, or phone number provided in the Agreement, and cooperate with inspection and treatment.
+8. Housing Provider will notify tenants of confirmed infestations within common areas within 2 business days of receiving findings from a pest control operator.
+
+Tenant agrees to release, indemnify, hold harmless and forever discharge Housing Provider and Housing Provider's employees, agents, successors and assigns from any claims resulting from the presence of bed bugs due to Tenant's failure to comply with this Bed Bug Disclosure.
+
+The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+

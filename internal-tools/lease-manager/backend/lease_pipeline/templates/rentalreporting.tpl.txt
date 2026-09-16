@@ -1,0 +1,23 @@
+@@TITLE@@OFFER OF TENANT POSITIVE RENTAL PAYMENT REPORTING
+@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement
+
+The following terms and conditions are hereby incorporated in and made a part of the Residential Lease or Month-to-Month Rental Agreement, ☐ OR Residential Lease After Sale, ☐ Other _____________________________________________________________ ("Agreement"), dated {{agreement_date}}, on property located at (Street Address) {{premises_address}} (Unit/Apartment) _____________________ (City) _____________________ (State) _____________________ (Zip Code) _____________________ ("Premises"), between {{tenant_names}} ("Tenant") and {{housing_provider_name}} ("Housing Provider").
+
+@@SEC@@1. TENANT RIGHT TO REQUEST POSITIVE RENTAL PAYMENT REPORTING: Tenant has the right to request that Housing Provider report Tenant's complete and timely rent payments to at least one nationwide consumer reporting agency (Civil Code § 1954.07). Housing Provider must comply if the Premises is in a building with 16+ units, or in a building with 15 or fewer units where Housing Provider owns more than one rental property and is a REIT, corporation, or LLC with a corporate member. Otherwise, reporting is voluntary.
+[[CB:rentreporting_exempt:yes]] Notice of Exemption: Housing Provider is not required to report Tenant's positive rental payment information because it does not meet the criteria above. (If checked, paragraphs 2–9 and Tenant signatures below may be skipped.)
+
+@@SEC@@2–9. REPORTING TERMS: Reporting is optional and may be requested at any time; Tenant may direct Housing Provider to stop reporting at any time (with a 6-month wait before re-electing); reports go to: [[CB:rentreporting_bureau:transunion]] TransUnion [[CB:rentreporting_bureau:equifax]] Equifax [[CB:rentreporting_bureau:experian]] Experian ☐ Other: _____________________________________________________________; opt-in/opt-out is by emailing or mailing this form to Housing Provider at _____________________________________________________________; additional copies may be requested at any time; ☐ a monthly service fee of ${{rentreporting_fee}} (not to exceed $10.00 or actual cost) applies, OR ☐ no monthly fee is required.
+
+This form was provided to Tenant with a copy of the lease/rental agreement ☐ OR by first-class mail ☐ OR by email.
+Housing Provider (Signature): _____________________________________________________________ Date: _____________________
+Housing Provider (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+
+@@SEC@@10. OPT-IN to positive rental information reporting:
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+@@SEC@@11. OPT-OUT of positive rental information reporting:
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): _____________________________________________________________ Date: _____________________
+

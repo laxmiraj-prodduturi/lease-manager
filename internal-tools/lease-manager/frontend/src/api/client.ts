@@ -1,7 +1,13 @@
 export interface Property {
   property_id: string;
   address: string;
+  street: string;
+  city: string;
+  state: string;
+  postal_code: string;
   unit_count: number;
+  // Not settable - server-computed as the sum of this property's active
+  // tenants' rent (0 if vacant). Rent is set per tenant now.
   rent: number;
   notes: string;
   county: string;
@@ -19,6 +25,7 @@ export interface Tenant {
   email: string;
   phone: string;
   property_id: string;
+  rent: number;
   lease_start: string;
   lease_end: string;
   status: "active" | "past" | "pending";
@@ -28,6 +35,36 @@ export interface Tenant {
   move_in_charges_note: string;
 }
 
+export type FieldType = "text" | "date" | "currency" | "number" | "choice" | "checkbox";
+
+export interface FieldOption {
+  value: string;
+  label?: string;
+}
+
+export interface FieldDef {
+  id: string;
+  q: string;
+  type: FieldType;
+  options?: FieldOption[];
+  optional?: boolean;
+  default?: string;
+  dependsOn?: Record<string, unknown>;
+}
+
+export interface FieldSection {
+  id: string;
+  title: string;
+  fields: FieldDef[];
+}
+
+export interface FieldSchema {
+  sections: FieldSection[];
+  notes: string[];
+}
+
+export type LeaseAnswers = Record<string, unknown>;
+
 export interface Lease {
   lease_id: string;
   tenant_id: string;
@@ -35,16 +72,35 @@ export interface Lease {
   template_used: string;
   generated_date: string;
   signed_doc_link: string;
-  status: "draft" | "sent" | "signed";
+  status: "draft" | "final" | "signed";
   rent: number;
   lease_start: string;
   lease_end: string;
   notes: string;
 }
 
+export interface OwnerProfile {
+  owner_id: string;
+  email: string;
+  name: string;
+}
+
+export interface SettingsResponse {
+  identity_fields: FieldDef[];
+  sections: FieldSection[];
+  answers: LeaseAnswers;
+  // Stock code-level values, so Settings can mark which answers the owner
+  // has actually customised and offer a one-click revert.
+  defaults: LeaseAnswers;
+  // ISO timestamp of the last save; null for an owner who has never
+  // opened Settings.
+  updated_at: string | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     ...init,
   });
   if (!res.ok) {
@@ -55,7 +111,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  signup: (email: string, password: string, name: string) =>
+    request<OwnerProfile>("/auth/signup", { method: "POST", body: JSON.stringify({ email, password, name }) }),
+
+  login: (email: string, password: string) =>
+    request<OwnerProfile>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+
+  logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+
+  me: async (): Promise<OwnerProfile | null> => {
+    const res = await fetch("/api/auth/me", { credentials: "include" });
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    return res.json();
+  },
+
   getProperties: () => request<Property[]>("/properties"),
+
+  addProperty: (property: Omit<Property, "property_id" | "current_tenants" | "address" | "rent">) =>
+    request<Property>("/properties", { method: "POST", body: JSON.stringify(property) }),
+
+  getSettings: () => request<SettingsResponse>("/settings"),
+
+  saveSettings: (answers: LeaseAnswers) =>
+    request<{ status: string }>("/settings", { method: "POST", body: JSON.stringify({ answers }) }),
 
   getTenants: (propertyId?: string) =>
     request<Tenant[]>(propertyId ? `/tenants?property_id=${propertyId}` : "/tenants"),
@@ -75,6 +154,17 @@ export const api = {
 
   draftDownloadUrl: (leaseId: string) => `/api/leases/${leaseId}/draft`,
 
+  getLeaseReview: (leaseId: string) =>
+    request<{ schema: FieldSchema; answers: LeaseAnswers; blocking_issues: string[] }>(
+      `/leases/${leaseId}/review`
+    ),
+
+  saveLeaseAnswers: (leaseId: string, answers: LeaseAnswers) =>
+    request<{ status: string }>(`/leases/${leaseId}/answers`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
+
   chat: (sessionId: string, message: string) =>
     request<{
       reply: string;
@@ -91,6 +181,7 @@ export const api = {
     formData.append("file", file);
     const res = await fetch(`/api/leases/${leaseId}/signed`, {
       method: "POST",
+      credentials: "include",
       body: formData,
     });
     if (!res.ok) {

@@ -1,0 +1,18 @@
+@@TITLE@@TENANT FLOOD HAZARD DISCLOSURE
+@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement
+
+The following terms and conditions are hereby incorporated in and made a part of the Residential Lease or Month-to-Month Rental Agreement, ☐ OR Residential Lease After Sale, ☐ Other _____________________________________________________________, dated {{agreement_date}}, on property known as {{premises_address}}, in which {{tenant_names}} is referred to as ("Tenant") and {{housing_provider_name}} is referred to as ("Housing Provider").
+
+@@SEC@@INFORMATION ABOUT FLOOD HAZARDS: Tenant is informed of the following:
+[[CB:flood_zone_status:not_in_zone]] 1. The Property is not located in a special flood hazard area or an area of potential flooding.
+[[CB:flood_zone_status:in_zone]] OR The Property is located in a special flood hazard area or an area of potential flooding, based on: (A) owner's actual knowledge; (B) written notice from a public agency; (C) a mortgage holder's flood insurance requirement; or (D) the owner currently carrying flood insurance.
+2. Tenant may obtain hazard information from the Office of Emergency Services My Hazards Tool (http://myhazards.caloes.ca.gov).
+3. Owner's insurance does not cover loss of Tenant's personal possessions; Tenant should consider renter's and flood insurance.
+4. Owner is not required to provide additional flood hazard information beyond this disclosure.
+
+The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+

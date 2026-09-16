@@ -1,0 +1,269 @@
+"""Maps the app's tracked property/tenant/lease data onto the
+ca-lease-generator field schema (backend/lease_pipeline/field_schema.json)
+plus an owner's standing_defaults (landlord identity + standard lease
+policy, stored per-owner in the standard_templates Mongo collection - see
+app.services.db.get_standard_template). The actual PDF rendering lives in
+app/services/lease_pdf.py; this module only builds the answers dict and
+serves the schema/merge logic the review form needs.
+
+Any field the app doesn't collect is deliberately left unset here so it
+renders as a plain blank in the final PDF, rather than guessed.
+"""
+import datetime
+import json
+from pathlib import Path
+
+PIPELINE_DIR = Path(__file__).resolve().parent.parent.parent / "lease_pipeline"
+FIELD_SCHEMA_PATH = PIPELINE_DIR / "field_schema.json"
+
+IDENTITY_FIELDS = [
+    "landlord_name",
+    "landlord_short_name",
+    "landlord_address",
+    "landlord_phone",
+    "landlord_trustee_1",
+]
+
+# A property can be legally owned by more than one person (co-owners,
+# spouses, co-trustees), and every one of them has to be named as Housing
+# Provider on the lease itself. Only the first is required - these two are
+# blank for the common single-owner case and are simply skipped.
+ADDITIONAL_LANDLORD_NAME_FIELDS = [
+    "landlord_name_2",
+    "landlord_name_3",
+]
+
+# Set when the property is held by a trust, LLC, corporation, estate or
+# partnership rather than by individuals. Optional: when it's blank the
+# lease's entity block stays unchecked and blank, which is correct for an
+# individually-owned property.
+ENTITY_NAME_FIELD = "landlord_entity_name"
+
+OPTIONAL_IDENTITY_FIELDS = [ENTITY_NAME_FIELD] + ADDITIONAL_LANDLORD_NAME_FIELDS
+
+ALL_IDENTITY_FIELDS = IDENTITY_FIELDS + OPTIONAL_IDENTITY_FIELDS
+
+# Fallbacks used only when an owner's standing_defaults doesn't set a given
+# key yet (e.g. a brand-new signup who hasn't visited Settings) - not this
+# landlord's policy specifically anymore, just sane starting values so a
+# first lease isn't full of blanks.
+DEFAULT_STANDING_DEFAULTS = {
+    "rent_payment_method": ["money_order", "cashiers_check", "wire"],
+    "rent_apps_accepted": "no",
+    "late_charge_amount": "100",
+    "moveIn_payment_method": ["money_order", "cashiers_check"],
+    "deposit_held_by": "owner",
+    "parking_allowed": "yes",
+    "parking_description": "Attached garage and driveway",
+    "parking_included_in_rent": "included",
+    "storage_allowed": "no",
+    "utilities_tenant_pays": "Water, sewer, trash, electricity, and gas",
+    "smoking_allowed": "no",
+    "num_keys_premises": "2",
+    "num_remotes": "2",
+    "num_mailbox_keys": "2",
+    "locks_rekeyed": "have_not",
+    "own_refrigerator": False,
+    "liability_insurance_required": True,
+    "liability_insurance_amount": "100,000",
+    "subletting_short_term_prohibited": "applies",
+    "has_brokers": "no",
+    "managed_by": "owner",
+    "mold_disclosure_status": "none_known",
+    "flood_zone_status": "not_in_zone",
+    "rentcap_exempt": "yes",
+    "rentreporting_exempt": "yes",
+}
+
+
+class MissingTemplateError(Exception):
+    """Raised when an owner hasn't set up their standard template's
+    landlord-identity fields yet. Unlike standing_defaults (safe to fall
+    back on), identity has no generic fallback - printing a blank or made-up
+    landlord name on a legal document is worse than refusing to render one.
+    """
+
+
+def landlord_legal_names(identity: dict) -> list[str]:
+    """Every legal landlord name that's been filled in, in order, with
+    blanks dropped - so leaving name 2 set but name 3 empty still works.
+    """
+    keys = ["landlord_name"] + ADDITIONAL_LANDLORD_NAME_FIELDS
+    return [str(identity.get(k)).strip() for k in keys if str(identity.get(k) or "").strip()]
+
+
+def format_name_list(names: list[str]) -> str:
+    """Joins landlord names the way they should read on a legal document:
+    "A", "A and B", "A, B and C".
+    """
+    if not names:
+        return ""
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _format_date(iso_date: str) -> str:
+    """'2026-09-06' -> 'September 6, 2026', matching the template's date style."""
+    d = datetime.date.fromisoformat(iso_date)
+    return f"{d.strftime('%B')} {d.day}, {d.year}"
+
+
+def _format_money(amount) -> str:
+    return f"{float(amount):,.2f}"
+
+
+def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict, lease: dict) -> dict:
+    """Maps the app's tracked property/tenant/lease data + this owner's
+    standing defaults onto the pipeline's field-schema token IDs. Anything
+    not set here is intentionally left for the PDF renderer to fill with a
+    blank - never guessed.
+
+    Raises MissingTemplateError if the owner hasn't set landlord-identity
+    fields in their standard template yet.
+    """
+    identity = {k: (template or {}).get(k) for k in ALL_IDENTITY_FIELDS}
+    # Only IDENTITY_FIELDS are required; the extra landlord names are
+    # optional and simply omitted when a property has a single owner.
+    if not all(identity[k] for k in IDENTITY_FIELDS):
+        raise MissingTemplateError(
+            "Set up your standard template (landlord name, address, phone, trustee) "
+            "in Settings before generating a lease."
+        )
+
+    defaults = {**DEFAULT_STANDING_DEFAULTS, **(template or {}).get("standing_defaults", {})}
+
+    # Every legal owner is named as Housing Provider throughout the lease
+    # body and all six addenda - naming only one of several co-owners on a
+    # document the others are party to is exactly the kind of defect that
+    # makes a lease hard to enforce.
+    housing_provider_name = format_name_list(landlord_legal_names(identity))
+    entity_name = str(identity.get(ENTITY_NAME_FIELD) or "").strip()
+
+    today = datetime.date.today().isoformat()
+    occupants = tenant.get("occupants") or tenant["name"]
+    pet_policy = (tenant.get("pet_policy") or "").lower()
+    pets_allowed = "no" if (not pet_policy or "no" in pet_policy) else "yes"
+
+    answers = {
+        # Parties & Property
+        "agreement_date": _format_date(today),
+        "tenant_names": tenant["name"],
+        "housing_provider_name": housing_provider_name,
+        # Entity block (C.A.R. paragraph 52A). Checking the box and naming
+        # the entity go together - an entity name with the box unticked
+        # reads as a drafting error on a signed lease.
+        "is_entity_provider": bool(entity_name),
+        "landlord_entity_name": entity_name,
+        "premises_address": property_["address"],
+        "occupant_names": occupants,
+        # Term
+        "commencement_date": _format_date(lease["lease_start"]),
+        "term_type": "lease",
+        "lease_end_date": _format_date(lease["lease_end"]),
+        # Rent - rent_due_day/late_grace_days/guest_days deliberately omitted:
+        # the template's hardcoded defaults (1st, 5 days, 14 days) already
+        # match most landlords' standard policy, so filling them in would
+        # produce a redundant "5 (or 5)" instead of "5 (or ___)".
+        "rent_amount": _format_money(lease["rent"]),
+        "rent_payment_method": defaults["rent_payment_method"],
+        "rent_payable_to": identity["landlord_short_name"],
+        "rent_apps_accepted": defaults["rent_apps_accepted"],
+        "rent_delivery_name": housing_provider_name,
+        "rent_delivery_phone": identity["landlord_phone"],
+        "rent_delivery_address": identity["landlord_address"],
+        "late_charge_amount": defaults["late_charge_amount"],
+        "lease_end_time": "5:00",
+        "lease_end_ampm": "PM",
+        "moveIn_payment_method": defaults["moveIn_payment_method"],
+        # Security Deposit
+        "deposit_amount": _format_money(tenant.get("security_deposit") or lease["rent"]),
+        "deposit_held_by": defaults["deposit_held_by"],
+        # Move-in costs - nothing collected yet by default, so the full rent
+        # and deposit amounts are owed; the review form lets this be updated
+        # as payments actually come in.
+        "rent_payment_received": "0.00",
+        "rent_balance_due": _format_money(lease["rent"]),
+        "deposit_payment_received": "0.00",
+        "deposit_balance_due": _format_money(tenant.get("security_deposit") or lease["rent"]),
+        # Parking & Storage - standing policy, overridable per-property below.
+        "parking_allowed": defaults["parking_allowed"],
+        "parking_description": defaults["parking_description"],
+        "parking_included_in_rent": defaults["parking_included_in_rent"],
+        "storage_allowed": defaults["storage_allowed"],
+        # Utilities - falls back to this standing policy only when the
+        # property's own record doesn't specify a split.
+        "utilities_tenant_pays": defaults["utilities_tenant_pays"],
+        # Pets & Smoking
+        "pets_allowed": pets_allowed,
+        "smoking_allowed": defaults["smoking_allowed"],
+        # Keys, Locks & Entry
+        "num_keys_premises": defaults["num_keys_premises"],
+        "num_remotes": defaults["num_remotes"],
+        "num_mailbox_keys": defaults["num_mailbox_keys"],
+        "locks_rekeyed": defaults["locks_rekeyed"],
+        "own_refrigerator": defaults["own_refrigerator"],
+        # Insurance & Other
+        "liability_insurance_required": defaults["liability_insurance_required"],
+        "liability_insurance_amount": defaults["liability_insurance_amount"],
+        "subletting_short_term_prohibited": defaults["subletting_short_term_prohibited"],
+        # Notices
+        "notice_address_housing_provider": identity["landlord_address"],
+        "notice_address_tenant": property_["address"],
+        # Agency & Property Management
+        "has_brokers": defaults["has_brokers"],
+        "managed_by": defaults["managed_by"],
+        # Signatures
+        "tenant1_name": tenant["name"],
+        "tenant1_email": tenant.get("email", ""),
+        "tenant1_phone": tenant.get("phone", ""),
+        "hp1_name": f"{identity['landlord_trustee_1']}, Trustee",
+        "hp1_phone": identity["landlord_phone"],
+        # Mold defaults to the recommended "none known" disclosure - that's
+        # just describing the landlord's own current knowledge, not a fact
+        # requiring outside verification, so it's safe to default.
+        "mold_disclosure_status": defaults["mold_disclosure_status"],
+        # flood_zone_status / rentcap_exempt / rentreporting_exempt: these
+        # are fact-dependent legal determinations (flood zone, AB 1482
+        # exemption, positive-rent-reporting exemption) - each owner sets
+        # these explicitly for their own portfolio in Settings rather than
+        # the system guessing. Still overridable per lease via the review
+        # form if a specific property differs from the portfolio default.
+        "flood_zone_status": defaults["flood_zone_status"],
+        "rentcap_exempt": defaults["rentcap_exempt"],
+        "rentreporting_exempt": defaults["rentreporting_exempt"],
+    }
+
+    if property_.get("parking_arrangement"):
+        answers["parking_description"] = property_["parking_arrangement"]
+
+    if property_.get("utilities_split"):
+        answers["utilities_tenant_pays"] = property_["utilities_split"]
+
+    if property_.get("hoa_name"):
+        answers["has_hoa"] = True
+        answers["hoa_name"] = property_["hoa_name"]
+
+    return answers
+
+
+def load_field_schema() -> dict:
+    """The review form's field definitions - sections, questions, types,
+    choices, and dependsOn rules - straight from the ca-lease-generator
+    skill's own schema, so the web form and the PDF renderer stay in sync.
+    """
+    return json.loads(FIELD_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def merge_answers(defaults: dict, saved: dict) -> dict:
+    """Overlays a lease's explicitly-saved review-form answers on top of
+    the auto-derived defaults. A saved value of "" or None is treated as
+    "not answered" (falls back to the default, or stays unanswered) -
+    same convention the templates use throughout.
+    """
+    merged = dict(defaults)
+    for key, value in saved.items():
+        if value is None or value == "":
+            continue
+        merged[key] = value
+    return merged

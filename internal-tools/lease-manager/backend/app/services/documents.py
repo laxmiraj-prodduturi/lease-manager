@@ -1,0 +1,99 @@
+import base64
+import os
+
+import pymupdf
+from litellm import acompletion
+
+from app.config import settings
+from app.models import DocumentAnalysisResult
+from app.services import db
+
+MODEL = "openai/gpt-4o"
+MAX_PAGES = 3
+MIN_USEFUL_TEXT_LENGTH = 40
+
+# See app/services/agent.py for why this is needed: pydantic-settings reads
+# .env into its own model, not the process environment, but litellm reads
+# OPENAI_API_KEY from os.environ directly. Idempotent alongside agent.py's
+# own bridge - whichever module imports first sets it.
+os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
+
+
+def _extract_text_and_images(filename: str, content: bytes) -> tuple[str, list[bytes]]:
+    """Returns (text, page_images_png).
+
+    Tries the PDF text layer first; falls back to rasterized page images
+    when the text layer is too short to be useful (a scanned PDF) or the
+    upload is a plain image file to begin with.
+    """
+    if filename.lower().endswith(".pdf"):
+        doc = pymupdf.open(stream=content, filetype="pdf")
+        pages = list(doc)[:MAX_PAGES]
+        text = "\n".join(page.get_text() for page in pages).strip()
+        if len(text) >= MIN_USEFUL_TEXT_LENGTH:
+            return text, []
+        images = [page.get_pixmap(dpi=150).tobytes("png") for page in pages]
+        return "", images
+
+    return "", [content]
+
+
+async def analyze_document(
+    owner_id: str, filename: str, content: bytes
+) -> tuple[DocumentAnalysisResult, str | None]:
+    """Classifies an uploaded document and extracts useful fields.
+
+    Returns the raw analysis plus a server-resolved matched_lease_id (for
+    signed_lease documents) - the model can't know our internal lease ids,
+    so that match happens here against this owner's tenants/leases.
+    """
+    text, images = _extract_text_and_images(filename, content)
+
+    properties = await db.list_properties(owner_id)
+    property_list = "\n".join(f"- {p['property_id']}: {p['address']}" for p in properties)
+
+    instructions = (
+        "You are extracting structured data from a landlord's uploaded document.\n"
+        "Classify it as exactly one of: insurance, signed_lease, other.\n\n"
+        "Known properties (property_id: address) - set matched_property_id to "
+        "one of these ids if the document clearly refers to that property, "
+        "otherwise leave it null. Never invent a property_id that isn't listed:\n"
+        f"{property_list}\n\n"
+        "If document_type is insurance: extract provider, policy_number, "
+        "coverage_amount (a plain number, no currency symbol), effective_date "
+        "and expiration_date (ISO YYYY-MM-DD).\n"
+        "If document_type is signed_lease: extract the primary tenant's full "
+        "name into tenant_name exactly as written, so it can be matched "
+        "against our tenant records - do not invent a lease id yourself.\n"
+        "Otherwise (other): just classify it and write one summary sentence.\n\n"
+    )
+    if text:
+        instructions += f"Document text:\n{text}"
+    else:
+        instructions += "Document text: (none extracted - see the attached page image(s))"
+
+    content_parts: list[dict] = [{"type": "text", "text": instructions}]
+    for image_bytes in images:
+        b64 = base64.b64encode(image_bytes).decode()
+        content_parts.append(
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
+        )
+
+    response = await acompletion(
+        model=MODEL,
+        messages=[{"role": "user", "content": content_parts}],
+        response_format=DocumentAnalysisResult,
+    )
+    result = DocumentAnalysisResult.model_validate_json(response.choices[0].message.content)
+
+    # Guard against a hallucinated property id that isn't actually on file.
+    if result.matched_property_id and await db.get_property(owner_id, result.matched_property_id) is None:
+        result.matched_property_id = None
+
+    matched_lease_id = None
+    if result.document_type == "signed_lease" and result.tenant_name:
+        lease = await db.find_draft_lease_by_tenant_name(owner_id, result.tenant_name)
+        if lease:
+            matched_lease_id = lease["lease_id"]
+
+    return result, matched_lease_id

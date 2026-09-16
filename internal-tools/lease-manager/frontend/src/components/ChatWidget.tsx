@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { api } from "../api/client";
+import { SparkleIcon } from "./icons";
 
 interface PendingAction {
   actionType: string;
@@ -25,7 +26,16 @@ function formatFieldValue(value: unknown): string {
   return String(value);
 }
 
-export default function ChatWidget() {
+function leaseIdFromDraftPath(path: string): string | null {
+  const m = path.match(/\/leases\/([^/]+)\/draft/);
+  return m ? m[1] : null;
+}
+
+interface ChatWidgetProps {
+  onOpenReview: (leaseId: string) => void;
+}
+
+export default function ChatWidget({ onOpenReview }: ChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [sessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<Message[]>([]);
@@ -110,7 +120,16 @@ export default function ChatWidget() {
       {open ? (
         <div className="chat-panel">
           <div className="chat-header">
-            <span>Lease Assistant</span>
+            <div>
+              <div className="chat-header-title">
+                <SparkleIcon size={15} />
+                Lease Assistant
+              </div>
+              <div className="chat-header-status">
+                <span className="status-dot" />
+                Online
+              </div>
+            </div>
             <button type="button" onClick={() => setOpen(false)}>
               ×
             </button>
@@ -127,9 +146,28 @@ export default function ChatWidget() {
                   <ReactMarkdown>{m.text}</ReactMarkdown>
                 </div>
                 {m.draftDownloadPath && (
-                  <a className="chat-download" href={m.draftDownloadPath}>
-                    Download lease draft
-                  </a>
+                  <div className="chat-draft-actions">
+                    {(() => {
+                      const draftPath = m.draftDownloadPath!;
+                      const leaseId = leaseIdFromDraftPath(draftPath);
+                      return (
+                        <>
+                          {leaseId && (
+                            <button
+                              type="button"
+                              className="chat-review-button"
+                              onClick={() => onOpenReview(leaseId)}
+                            >
+                              Review &amp; finish lease
+                            </button>
+                          )}
+                          <a className="chat-download" href={draftPath}>
+                            Download draft as-is
+                          </a>
+                        </>
+                      );
+                    })()}
+                  </div>
                 )}
                 {m.awaitingUploadLeaseId && (
                   <label className="chat-upload">
@@ -183,7 +221,13 @@ export default function ChatWidget() {
                 )}
               </div>
             ))}
-            {sending && <p className="chat-hint">Thinking…</p>}
+            {sending && (
+              <div className="chat-typing">
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
             {error && <p className="error">{error}</p>}
           </div>
           <form className="chat-input" onSubmit={handleSubmit}>

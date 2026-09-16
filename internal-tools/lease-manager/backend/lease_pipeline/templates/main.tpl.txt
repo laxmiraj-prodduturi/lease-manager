@@ -1,0 +1,255 @@
+@@TITLE@@RESIDENTIAL LEASE OR MONTH-TO-MONTH RENTAL AGREEMENT
+
+@@FIELD@@Date: {{agreement_date}}, {{tenant_names}} ("Tenant")
+@@FIELD@@and {{housing_provider_name}} ("Rental Property Owner" ("RPO"), Authorized Broker or Agent, or Property Manager ("Housing Provider")), agree as follows ("Agreement"):
+
+@@SEC@@1. PROPERTY:
+A. Housing Provider rents to Tenant and Tenant rents from Housing Provider, the real property and improvements described as: {{premises_address}} ("Premises").
+B. The Premises are for the sole use as a personal residence by the following named person(s) only: {{occupant_names}}. Any person in the Premises, other than those listed in this paragraph, are considered guests. Guests are not permitted to stay more than 14 (or {{guest_days}}) days without Housing Provider's written consent.
+C. The following personal property, maintained pursuant to paragraph 12, is included: {{included_personal_property}} ☐ (if checked) the personal property on the attached addendum is included.
+D. The Premises may be subject to a local rent or eviction control ordinance, or both.
+
+@@SEC@@2. TERM: The term begins on (date) {{commencement_date}} ("Commencement Date"). If Tenant has not paid all Rent and other amounts required before taking possession, Tenant has no right to possession of or keys to the Premises until those amounts are paid in full, and Housing Provider may cancel this Agreement before possession is delivered and refund to Tenant all amounts Tenant has paid. This paragraph addresses only amounts due before Tenant takes possession; it does not apply once Tenant is in possession. Any notice to pay Rent or quit, termination of this tenancy, or recovery of possession after Tenant has taken possession must comply with the notice periods and procedures required by applicable California law, and nothing in this Agreement shortens, waives, or substitutes for any such statutory notice or procedure.
+(Check A or B):
+[[CB:term_type:mtm]] A. Month-to-Month: This Agreement continues from the Commencement Date as a month-to-month tenancy. Tenant may terminate the tenancy by giving written notice at least 30 days prior to the intended termination date. Tenant shall be responsible for paying rent through the termination date even if moving out early. Housing Provider may terminate the tenancy by giving written notice as provided by law. Such notices may be given on any date.
+[[CB:term_type:lease]] B. Lease: This Agreement shall terminate on (date) {{lease_end_date}} at {{lease_end_time}} [[CB:lease_end_ampm:AM]] AM [[CB:lease_end_ampm:PM]] PM. Tenant shall vacate the Premises upon termination of the Agreement, unless: (i) Housing Provider and Tenant have extended this Agreement in writing or signed a new agreement; (ii) mandated by any rent increase cap or just cause eviction control under any state or local law; or (iii) Housing Provider accepts Rent from Tenant (other than past due Rent), in which case a month-to-month tenancy shall be created which either party may terminate as specified in paragraph 2A. Rent shall be at a rate agreed to by Housing Provider and Tenant, or as allowed by law. All other terms and conditions of this Agreement shall remain in full force and effect.
+
+@@SEC@@3. RENT: "Rent" shall mean all monetary obligations of Tenant to Housing Provider under the terms of the Agreement, except security deposit.
+A. Tenant agrees to pay ${{rent_amount}} per month for the term of the Agreement.
+B. Rent is payable in advance on the 1st (or {{rent_due_day}}) day of each calendar month, and is delinquent on the next day.
+C. If Commencement Date falls on any day other than the day Rent is payable under paragraph 3B, and Tenant has paid one full month's Rent in advance of Commencement Date, Rent for the second calendar month shall be prorated and Tenant shall pay 1/30th of the monthly rent per day for each day remaining in the prorated second month.
+D. PAYMENT:
+(1) Rent shall be paid by [[CB:rent_payment_method:check]] personal check, [[CB:rent_payment_method:money_order]] money order, [[CB:rent_payment_method:cashiers_check]] cashier's check, made payable to {{rent_payable_to}}, [[CB:rent_payment_method:wire]] wire/electronic payment to {{rent_payable_to}}, or [[CB:rent_payment_method:other]] other _____________________________________. Payment via electronic apps such as PayPal or Venmo will [[CB:rent_apps_accepted:no]] not [[CB:rent_apps_accepted:yes]] be accepted.
+(2) Rent shall be delivered to (name) {{rent_delivery_name}} (whose phone number is) {{rent_delivery_phone}} at (address) {{rent_delivery_address}} (or at any other location subsequently specified by Housing Provider in writing to Tenant) (and ☐ if checked, rent may be paid personally, between the hours of _______ and _______ on the following days _____________________________________).
+(3) If any payment is returned for non-sufficient funds ("NSF") or because Tenant stops payment, then, after that: (i) Housing Provider may, in writing, require Tenant to pay Rent in cash for three months; and (ii) all future Rent shall be paid by ☐ money order, or ☐ cashier's check.
+E. Rent payments received by Housing Provider shall be applied to the earliest amount(s) due or past due.
+
+@@SEC@@4. SECURITY DEPOSIT:
+A. Tenant agrees to pay ${{deposit_amount}} as a security deposit. (The maximum amount of security deposit paid on or before initial occupancy, however designated, cannot exceed one month's Rent unless an exception applies.)
+B. Security deposit is in addition to any advance payment of first month's Rent.
+C. Security deposit will be [[CB:deposit_held_by:owner]] transferred to and held by the Owner of the Premises, or [[CB:deposit_held_by:broker_trust]] held in Owner's Broker's trust account.
+D. All or any portion of the security deposit may be used, as reasonably necessary, to: (i) cure Tenant's default in payment of Rent (including Late Charges, NSF fees or other sums due); (ii) repair damage, excluding ordinary wear and tear, caused by Tenant or a guest, invitee or licensee of Tenant; (iii) clean the Premises, if necessary, upon termination of the tenancy; and (iv) replace or return personal property or appurtenances. SECURITY DEPOSIT SHALL NOT BE USED BY TENANT IN LIEU OF PAYMENT OF LAST MONTH'S RENT. If used during the tenancy, Tenant agrees to reinstate the total security deposit within 5 days after written notice. Within 21 days after Tenant vacates, Housing Provider shall furnish an itemized statement and return any remaining portion of the deposit.
+E. Security deposit will not be returned until all Tenants have vacated the Premises and all keys returned. Any security deposit returned by check shall be made out to all Tenants named on this Agreement, or as subsequently modified.
+F. No interest will be paid on security deposit unless required by local law.
+G. If the security deposit is held by Owner, Tenant agrees not to hold Broker responsible for its return, subject to the notice provisions described in the full Agreement.
+
+@@SEC@@5. MOVE-IN COSTS RECEIVED/DUE: Move-in funds shall be paid by [[CB:moveIn_payment_method:check]] personal check, [[CB:moveIn_payment_method:money_order]] money order, [[CB:moveIn_payment_method:cashiers_check]] cashier's check, or [[CB:moveIn_payment_method:wire]] wire/electronic payment.
+@@TABLE5@@
+
+@@SEC@@6. LATE CHARGE; RETURNED CHECKS:
+A. If any installment of Rent due from Tenant is not received by Housing Provider within 5 (or {{late_grace_days}}) calendar days after the date due, or if a check is returned, Tenant shall pay to Housing Provider an additional sum of ${{late_charge_amount}} or {{late_charge_percent}}% of the Rent due as a Late Charge, and $25.00 as an NSF fee for the first returned check and $35.00 as an NSF fee for each additional returned check, either or both of which shall be deemed additional Rent.
+B. Housing Provider and Tenant agree that, given the facts existing at the time this Agreement is signed, Housing Provider's actual damages resulting from a late or returned payment would be impracticable or extremely difficult to fix, and that the amounts set forth above are a reasonable, good-faith estimate of those damages and not a penalty. Any Late Charge or NSF fee due shall be paid with the current installment of Rent, and acceptance of such a charge shall not constitute a waiver of any default.
+
+@@SEC@@7. PARKING: (Check A or B)
+[[CB:parking_allowed:yes]] A. Parking is permitted as follows: {{parking_description}}. The right to parking [[CB:parking_included_in_rent:included]] is [[CB:parking_included_in_rent:extra]] is not included in the Rent charged pursuant to paragraph 3. If not included, the parking rental fee shall be an additional ${{parking_fee}} per month. Parking space(s) are to be used only for properly registered and operable motor vehicles, except trailers, boats, campers, buses or trucks (other than pick-up trucks). Tenant shall park in assigned space(s) only, keep them clean, and not park vehicles leaking fluids. Mechanical work, storage of inoperable vehicles, or storage of any kind is not permitted in parking space(s) except as specified in paragraph 8.
+[[CB:parking_allowed:no]] B. Parking is not permitted on the real property of which the Premises is a part.
+
+@@SEC@@8. STORAGE: (Check A or B)
+[[CB:storage_allowed:yes]] A. Storage is permitted as follows: {{storage_description}}. The right to separate storage space [[CB:storage_included_in_rent:included]] is [[CB:storage_included_in_rent:extra]] is not included in the Rent. If not included, storage space fee shall be an additional ${{storage_fee}} per month. Tenant shall store only personal property Tenant owns and shall not store improperly packaged food or perishable goods, flammable materials, explosives, hazardous waste, or illegal substances.
+[[CB:storage_allowed:no]] B. Except for Tenant's personal property contained entirely within the Premises, storage is not permitted on the Premises.
+
+@@SEC@@9. UTILITIES: Tenant agrees to pay for all utilities and services, and the following charges: {{utilities_tenant_pays}}, except {{utilities_provider_pays}}, which shall be paid for by Housing Provider, or as agreed on a separate addendum. If utilities are not separately metered, Tenant shall pay Tenant's proportional share as reasonably determined by Housing Provider. If separately metered, Tenant shall place utilities in Tenant's name as of the Commencement Date.
+[[CB:water_submeter:yes]] A. Water Submeters: Water use is measured by a submeter and Tenant will be separately billed based on the submeter.
+[[CB:no_separate_gas:yes]] B. Gas Meter: The Premises does not have a separate gas meter.
+[[CB:no_separate_electric:yes]] C. Electric Meter: The Premises does not have a separate electrical meter.
+
+@@SEC@@10. CONDITION OF PREMISES: Tenant has examined the Premises and all furniture, furnishings, appliances, landscaping and fixtures, including smoke alarm(s) and carbon monoxide detector(s). (Check all that apply:)
+☐ A. Tenant's acknowledgment of the condition of these items is contained in an attached statement of condition.
+☐ B. (i) Housing Provider will Deliver a statement of condition ☐ within 3 days after execution of this Agreement ☐ prior to the Commencement Date ☐ within 3 days after the Commencement Date. (ii) Tenant shall complete and return it within 3 (or _______) days after Delivery.
+☐ C. Tenant will provide Housing Provider a list of damaged or inoperable items within 3 (or _______) days after Commencement Date.
+☐ D. Other: _____________________________________________________________.
+
+@@SEC@@11. STOVE AND REFRIGERATOR:
+A. Unless exempt under California Civil Code § 1941.1(b), the Premises include a stove and a refrigerator maintained in good working order and not subject to recall.
+B. NOTICE: State law requires the landlord to provide a refrigerator in good working order. By checking the box below, Tenant acknowledges having asked to bring their own refrigerator and being responsible for keeping it in working order.
+C. TENANT ELECTION TO BRING THEIR OWN REFRIGERATOR:
+[[CB:own_refrigerator:yes]] (1) Tenant elects, and Housing Provider agrees, that Tenant shall provide and maintain Tenant's own refrigerator.
+(2) Tenant may, with 30 days written notice, inform Housing Provider that they no longer wish to keep their own refrigerator, and Housing Provider shall install a refrigerator under paragraph 11A.
+
+@@SEC@@12. MAINTENANCE, USE AND REPORTING:
+A. Tenant shall properly use, operate and safeguard the Premises and all fixtures, appliances, carbon monoxide detector(s) and smoke alarms, and keep them clean, sanitary and well ventilated. Tenant shall immediately notify Housing Provider, in writing, of any problem, malfunction or damage. Tenant shall be charged for repairs/replacements caused by Tenant, pets, guests or licensees, excluding ordinary wear and tear, and for damage resulting from failure to timely report a problem.
+B. [[CB:landscaping_water_party:housing_provider]] Housing Provider [[CB:landscaping_water_party:tenant]] Tenant [[CB:landscaping_water_party:hoa]] HOA shall water the garden, landscaping, trees and shrubs, except: _____________________________________________________________.
+C. [[CB:landscaping_maintain_party:housing_provider]] Housing Provider [[CB:landscaping_maintain_party:tenant]] Tenant [[CB:landscaping_maintain_party:hoa]] HOA shall maintain the garden, landscaping, trees and shrubs, except: _____________________________________________________________.
+D. ☐ Housing Provider ☐ Tenant shall maintain _____________________________________________________________.
+E. State or local water use restrictions supersede any obligation under 12B–12D.
+F. Tenant's failure to maintain any item for which Tenant is responsible gives Housing Provider the right to hire someone and charge Tenant for the cost.
+G. PERIODIC PEST CONTROL: [[CB:pest_control_party:housing_provider]] Housing Provider [[CB:pest_control_party:tenant]] Tenant shall pay for periodic pest control by the following service provider: _____________________________________________________________. Current cost: $_______________ per _____________________________________________________________.
+H. The following items of personal property are included without warranty and will not be maintained, repaired or replaced by Housing Provider: _____________________________________________________________.
+I. Tenant understands that if the Premises is in a Common Interest Development, Housing Provider may not control certain shared components (roof, electrical, gas, plumbing behind certain walls, common areas).
+J. Tenant shall not use the Premises to plant, grow, cultivate or sell marijuana.
+
+@@SEC@@13. NEIGHBORHOOD CONDITIONS: Tenant is advised to satisfy themselves as to neighborhood or area conditions, including schools, law enforcement, crime statistics, registered offenders, fire protection, other governmental services, internet/telecommunications availability, proximity to commercial/industrial/agricultural activity, transportation and development, noise, odor, animals and other nuisances, hazards, cemeteries, common area conditions, and personal needs and preferences of Tenant.
+
+@@SEC@@14. ANIMALS: Unless otherwise provided by law, no animal shall be kept on or about the Premises without Housing Provider's prior written consent, [[CB:pets_allowed:yes]] except as agreed to in an attached Animals Terms and Conditions Addendum.
+
+@@SEC@@15. SMOKING:
+A. Tenant is responsible for all damage caused by smoking, including odor removal, and acknowledges Housing Provider may need to replace carpet and drapes and repaint the entire Premises; this will impact the return of the security deposit.
+B. The Premises or common areas may be subject to a local non-smoking ordinance.
+C. NO SMOKING of any substance is allowed on the Premises or common areas. If smoking occurs, Tenant is in material breach of this Agreement. Smoking of the following substances only is allowed: {{smoking_allowed_substances}}.
+
+@@SEC@@16. RULES/REGULATIONS:
+A. Tenant agrees to comply with all Housing Provider rules and regulations posted or delivered to Tenant, and shall not disturb, annoy, endanger or interfere with others, or use the Premises unlawfully.
+B. (If applicable, check one)
+☐ (1) Housing Provider shall provide Tenant with a copy of the rules and regulations within _______ days or _____________________________________________________________.
+☐ (2) Tenant has been provided with, and acknowledges receipt of, a copy of the rules and regulations.
+
+@@SEC@@17. (If checked [[CB:has_hoa:yes]]) CONDOMINIUM; PLANNED UNIT DEVELOPMENT:
+A. The Premises are a unit in a development governed by a homeowners' association ("HOA"). The name of the HOA is {{hoa_name}}. Tenant agrees to comply with all HOA Rules and shall reimburse Housing Provider for any fines resulting from Tenant's violation.
+B. If applicable, Tenant is required to pay a fee to the HOA for access to certain shared areas (front gate, pool, recreational facilities), unless specified in paragraph 5.
+C. (Check one)
+☐ (1) Housing Provider shall provide Tenant with a copy of the HOA Rules within _______ days or _____________________________________________________________.
+☐ (2) Tenant has been provided with, and acknowledges receipt of, a copy of the HOA Rules.
+
+@@SEC@@18. ALTERATIONS; REPAIRS: Without Housing Provider's prior written consent, Tenant shall not make repairs, alterations or improvements (painting, wallpapering, changing locks, installing antennas/satellite dishes, signs, displays, screws, nails, adhesives). Housing Provider is not responsible for costs of Tenant's alterations. Except as otherwise permitted by applicable law, Tenant may not deduct the cost of unauthorized alterations or repairs from Rent.
+
+@@SEC@@19. KEYS; LOCKS:
+A. Tenant acknowledges receipt of (or will receive ☐ prior to the Commencement Date, or ☐ _____________________________________________________________):
+{{num_keys_premises}} key(s) to Premises, {{num_remotes}} remote control device(s) for garage door/gate opener(s),
+{{num_mailbox_keys}} key(s) to mailbox, _____________________________________________________________,
+{{num_common_area_keys}} key(s) to common area(s), _____________________________________________________________.
+B. Tenant acknowledges that locks to the Premises [[CB:locks_rekeyed:have]] have [[CB:locks_rekeyed:have_not]] have not been re-keyed.
+C. If Tenant re-keys existing locks, Tenant shall immediately deliver copies of all keys to Housing Provider and shall pay all costs related to loss of keys or opening devices. Tenant may not remove locks, even if installed by Tenant.
+
+@@SEC@@20. ENTRY:
+A. Tenant shall make the Premises available to Housing Provider or its representative for necessary or agreed repairs, decorations, alterations, improvements, services, or to show the Premises to prospective purchasers, tenants, lenders, appraisers, contractors and others ("Interested Persons"), who may take photos of the Premises.
+B. Housing Provider and Tenant agree that 24-hour written notice is reasonable and sufficient, except: (1) 48-hour written notice is required for a pre-move-out inspection, unless waived by Tenant; (2) if Housing Provider has given a Notice that the Premises are for sale, oral notice may be given for the following 120 days; (3) no written notice is required if the parties orally agree to entry within one week; (4) no notice is required for emergencies, if Tenant consents at the time of entry, or if the Premises have been abandoned or surrendered.
+C. [[CB:keysafe_allowed:yes]] (If checked) Tenant authorizes the use of a keysafe/lockbox to allow entry into the Premises.
+
+@@SEC@@21. PHOTOGRAPHS AND INTERNET ADVERTISING: Tenant agrees that Broker may photograph or otherwise electronically capture images of the Premises for marketing purposes and acknowledges that once posted online, neither Broker nor Housing Provider controls who views or how such images are used. Tenant is advised to remove from view anything of a personal nature.
+
+@@SEC@@22. SIGNS: Tenant authorizes Housing Provider to place FOR SALE/LEASE signs on the Premises.
+
+@@SEC@@23. ASSIGNMENT; SUBLETTING:
+A. Tenant shall not sublet, assign or transfer this Agreement or any interest in it without Housing Provider's prior written consent. Consent to one assignment does not constitute consent to any subsequent assignment and does not release Tenant of its obligations.
+B. This prohibition [[CB:subletting_short_term_prohibited:applies]] also applies [[CB:subletting_short_term_prohibited:not_applies]] does not apply to short-term, vacation, and transient rentals (e.g., AirBnB, VRBO, HomeAway).
+C. Any unauthorized assignment, subletting, or short-term rental constitutes a material breach of this Agreement and may constitute grounds for termination, subject to any notice, cure, just-cause, and other requirements imposed by applicable law.
+
+@@SEC@@24. JOINT AND INDIVIDUAL OBLIGATIONS: If there is more than one Tenant, each is individually and completely responsible for the performance of all obligations under this Agreement, jointly with every other Tenant and individually, whether or not in possession.
+
+@@SEC@@25. POSSESSION:
+☐ A. (1) Tenant is not in possession of the Premises. If Housing Provider cannot deliver possession within 5 (or _______) calendar days after the agreed Commencement Date, Tenant may terminate this Agreement and receive a refund of all Rent and security deposit paid.
+☐ (2) Tenant is already in possession of the Premises.
+B. Possession is deemed terminated when Tenant has returned all keys to the Premises to Housing Provider.
+
+@@SEC@@26. TENANT'S OBLIGATIONS UPON VACATING PREMISES:
+A. Upon termination, Tenant shall: (i) give Housing Provider all copies of keys and opening devices; (ii) vacate and surrender the Premises empty of all persons and Tenant's personal property; (iii) vacate any parking and storage space; (iv) clean and deliver the Premises in the same condition as referenced in paragraph 10; (v) remove all debris; (vi) give written notice of Tenant's forwarding address; and (vii) _____________________________________________________________.
+B. All alterations/improvements made by or for Tenant become the property of Housing Provider upon termination, unless Housing Provider requires restoration at Tenant's expense.
+C. Right to Pre-Move-Out Inspection and Repairs: After notice of termination, Tenant may request a pre-move-out inspection and an opportunity to remedy identified deficiencies at Tenant's expense, consistent with the terms of this Agreement.
+
+@@SEC@@27. BREACH OF CONTRACT; EARLY TERMINATION: If Tenant terminates before completion of the original term, Tenant is responsible for lost Rent (subject to Housing Provider's duty to mitigate), rental commissions for the remaining lease term, advertising expenses, necessary cleaning, and repair of damages beyond normal wear and tear. Housing Provider may withhold such amounts from the security deposit.
+
+@@SEC@@28. TEMPORARY RELOCATION: Subject to local law, Tenant agrees, upon demand, to temporarily vacate the Premises for a reasonable period to allow for pest control, fumigation, or other repairs, and shall receive a per diem Rent credit for the vacated period.
+
+@@SEC@@29. DAMAGE TO PREMISES: If the Premises are damaged or destroyed by fire, earthquake, accident or other casualty rendering them totally or partially uninhabitable through no fault of Tenant, either party may terminate this Agreement by written notice, and Rent shall be abated proportionally. If the Agreement is not terminated, Housing Provider shall promptly repair the damage and reduce Rent accordingly. If damage results from Tenant's or a guest's act, only Housing Provider may terminate, with no reduction in Rent.
+
+@@SEC@@30. INSURANCE:
+A. Tenant's, guests', invitees' or licensees' personal property and vehicles are not insured by Housing Provider or, if applicable, the HOA. Tenant is advised to carry renter's insurance.
+B. Tenant shall comply with any requirement imposed by Housing Provider's insurer to avoid an increase in premium or loss of insurance.
+C. [[CB:liability_insurance_required:yes]] Tenant shall obtain liability insurance in an amount not less than ${{liability_insurance_amount}} for injury or damage to the Premises, naming Housing Provider, and Property Manager if one is subsequently appointed, in whatever capacity (additional insured, additional interest, or other designation) Housing Provider's insurance requirements specify, and provide a copy of the policy before commencement of this Agreement.
+
+@@SEC@@31. WATERBEDS/PORTABLE WASHERS: Tenant shall not use or have waterbeds on the Premises unless Tenant obtains valid waterbed insurance, increases the security deposit by one-half of one month's Rent, and the bed conforms to the floor load capacity. Tenant shall not use on the Premises: ☐ Portable Dishwasher ☐ Portable Washing Machine.
+
+@@SEC@@32. WAIVER: The waiver of any breach shall not be construed as a continuing waiver of the same or any subsequent breach.
+
+@@SEC@@33. NOTICE: Notices may be served at the following address, or at any other location subsequently designated:
+Housing Provider: {{notice_address_housing_provider}}
+Tenant: {{notice_address_tenant}}
+
+@@SEC@@34. TENANT ESTOPPEL CERTIFICATE: Tenant shall execute and return a tenant estoppel certificate within 3 days after receipt. Failure to comply is deemed Tenant's acknowledgment that the certificate is true and correct.
+
+@@SEC@@35. REPRESENTATION:
+A. TENANT REPRESENTATION; OBLIGATIONS REGARDING OCCUPANTS; CREDIT: Tenant warrants that all statements in Tenant's rental application are accurate and authorizes Housing Provider to obtain Tenant's credit report in connection with any modification of this Agreement.
+B. HOUSING PROVIDER REPRESENTATIONS: Housing Provider warrants that, unless otherwise disclosed in writing, it is unaware of any recorded Notices of Default, delinquent loan amounts, or bankruptcy proceedings affecting the Premises.
+
+@@SEC@@36. MEDIATION:
+A. Housing Provider and Tenant agree to mediate any dispute arising out of this Agreement before resorting to court action. Mediation fees, if any, shall be divided equally. A party who fails to attempt mediation forfeits the right to recover attorney fees.
+B. Excluded from mediation: unlawful detainer actions, mechanic's lien filings, and matters within probate, small claims, or bankruptcy court jurisdiction.
+C. The parties also agree to mediate disputes involving Broker, if Broker agrees to participate.
+
+@@SEC@@37. ATTORNEY FEES: In any action arising out of this Agreement, the prevailing party shall be entitled to reasonable attorney fees and costs not to exceed $1,000 (or $_____________________), except as provided in paragraph 36A.
+
+@@NOTE@@NOTE — PARAGRAPH 38 IS NOT MISSING: it is intentionally omitted because this is a direct owner-tenant lease with no real estate broker or agent involved (Paragraph 38 covers real estate agency relationship disclosure). Paragraph numbering otherwise follows the source form so cross-references elsewhere in this Agreement remain accurate.
+
+@@SEC@@39. DISCLOSURES:
+A. MOLD AND DAMPNESS: Tenant acknowledges receipt of the booklet "Information on Dampness and Mold for Renters in California" before signing this Agreement.
+B. BED BUGS: Housing Provider has no knowledge of any bed bug infestation. See attached Bed Bug Disclosure for further information.
+C. MEGAN'S LAW DATABASE DISCLOSURE: Information about registered sex offenders is available at www.meganslaw.ca.gov.
+D. ☐ RESIDENTIAL ENVIRONMENTAL HAZARDS BOOKLET: Tenant acknowledges receipt of the booklet.
+E. FLOOD HAZARD DISCLOSURE: See attached Tenant Flood Hazard Disclosure for additional information.
+F. ☐ OTHER MATERIAL FACTS: _____________________________________________________________
+G. ADDITIONAL DISCLOSURES: RPO shall make additional disclosures regarding the following matters, if applicable, on the Rental Property Owner Disclosure form: Lead-based Paint; Methamphetamine Contamination; Periodic Pest Control Contracts; Water Submeters; Mold; Asbestos; Homeowners Associations/Condominiums/Planned Developments; Military Ordnance Locations; Death on the Premises.
+
+@@SEC@@40. SERVICEMEMBERS CIVIL RELIEF ACT: The Servicemembers Civil Relief Act applies to this Agreement and any effort to terminate it, as specified in the Act.
+
+@@SEC@@41. TIME OF ESSENCE; ENTIRE CONTRACT; CHANGES: Time is of the essence. All understandings between the parties are incorporated in this Agreement, which is intended as a final, complete and exclusive expression of their agreement. If any provision is held invalid, the remaining provisions remain in full force. This Agreement may not be amended except in writing, and is subject to California Housing Provider-tenant law, including future amendments. This Agreement may be signed in counterparts.
+
+@@NOTE@@NOTE — PARAGRAPHS 42 AND 43 ARE NOT MISSING: they are intentionally omitted because this is a direct owner-tenant lease with no real estate broker or agent involved (Paragraphs 42-43 cover real estate agency confirmation and broker compensation). Paragraph numbering otherwise follows the source form so cross-references elsewhere in this Agreement remain accurate.
+
+@@SEC@@44. NOTICE OF RIGHT TO RECEIVE FOREIGN LANGUAGE TRANSLATION OF LEASE/RENTAL AGREEMENTS: California law requires a Housing Provider to provide a foreign language translation copy of the lease if it was negotiated primarily in Spanish, Chinese, Korean, Tagalog or Vietnamese.
+
+@@SEC@@45. RECEIPT: If specified in paragraph 5, Housing Provider or Broker acknowledges receipt of move-in funds.
+
+@@SEC@@46. CITY, COUNTY OR OTHER LOCAL REQUIREMENTS: Housing Provider and Tenant are advised that local requirements, including rent stabilization ordinances, may apply, and any required documentation should be attached or separately provided.
+
+@@SEC@@47. OTHER TERMS AND CONDITIONS: If checked, the following ATTACHED documents are incorporated into this Agreement:
+☐ Keysafe/Lockbox Addendum ☐ Lead-Based Paint and Lead-Based Paint Hazards Disclosure ☑ Lease/Rental Mold and Ventilation Addendum ☐ Parking and Storage Disclosure ☑ Bed Bug Disclosure ☑ Tenant Flood Hazard Disclosure ☑ Rent Cap and Just Cause Addendum ☑ Offer of Tenant Positive Rental Payment Reporting
+☐ Other Documents/Addenda: _____________________________________________________________
+☐ Other Terms: _____________________________________________________________
+
+@@SEC@@48. LEGALLY AUTHORIZED SIGNER: Wherever a Legally Authorized Signer's signature or initials appear on this Agreement, it is in a representative capacity for the entity described, not an individual capacity, and evidence of authority shall be provided upon request.
+
+@@SEC@@49. INTERPRETER/TRANSLATOR: The terms of this Agreement have been interpreted for Tenant into the following language: _____________________________________________________________. ☐ Housing Provider and Tenant acknowledge receipt of the attached interpreter/translator agreement.
+
+@@SEC@@50. The Premises is being managed by [[CB:managed_by:owner]] Owner, or (if checked) [[CB:managed_by:hp_brokerage]] Housing Provider's Brokerage Firm [[CB:managed_by:tenant_brokerage]] Tenant's Brokerage Firm [[CB:managed_by:pm_firm]] Property Management firm immediately below:
+Real Estate Broker (Property Manager) {{pm_firm_name}} DRE Lic # _____________________
+(Agent) {{pm_agent_name}} DRE Lic # _____________________
+Address {{pm_address}} Telephone # {{pm_phone}}
+Housing Provider and Tenant acknowledge that Brokers do not guarantee the condition of the Premises, cannot verify representations made by others, cannot provide legal or tax advice, and do not decide rental rates or lease terms unless also acting as Housing Provider.
+
+@@SEC@@51. Tenant agrees to rent the Premises on the above terms and conditions.
+A. ☐ ENTITY TENANT:
+(1) Non-Individual (entity) Tenant: One or more Tenants is a trust, corporation, LLC, probate estate, partnership, holding a power of attorney or other entity.
+(2) Full entity name: _____________________________________________________________.
+(3) Contractual Identity of Tenant: _____________________________________________________________.
+(4) Legally Authorized Signer(s): _____________________________________________________________, _____________________________________________________________.
+B. TENANT SIGNATURE(S):
+(Signature) By _____________________________________________________________ Date: _____________________
+Printed name of Tenant: {{tenant1_name}}
+☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+Address {{tenant1_address}} City _____________________ State _______ Zip _____________________
+Telephone {{tenant1_phone}} Text _____________________ E-mail {{tenant1_email}}
+
+(Signature) By _____________________________________________________________ Date: _____________________
+Printed name of Tenant: {{tenant2_name}}
+☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+Address _____________________________________ City _____________________ State _______ Zip _____________________
+Telephone _____________________ Text _____________________ E-mail _____________________________________
+☐ IF MORE THAN TWO SIGNERS, USE Additional Signature Addendum.
+
+☐ GUARANTEE: In consideration of the execution of this Agreement, the undersigned ("Guarantor") guarantees unconditionally to Housing Provider the prompt payment of Rent or other sums due under this Agreement, consents to any changes agreed to by Housing Provider and Tenant, and waives any right to require Housing Provider to proceed against Tenant before enforcing this Guarantee.
+Guarantor (Print Name) _____________________________________________________________
+Guarantor _____________________________________________________________ Date _____________________
+Address _____________________________________ City _____________________ State _______ Zip _____________________
+Telephone _____________________ Text _____________________ E-mail _____________________________________
+
+@@SEC@@52. Housing Provider (owner or agent for owner) agrees to rent the Premises on the above terms and conditions.
+A. [[CB:is_entity_provider:yes]] ENTITY HOUSING PROVIDER:
+(1) Non-Individual (entity) Housing Provider: One or more Housing Providers is a trust, corporation, LLC, probate estate, partnership, holding a power of attorney or other entity.
+(2) Full entity name: {{landlord_entity_name}}.
+(3) Contractual Identity of Housing Provider: _____________________________________________________________.
+(4) Legally Authorized Signer(s): _____________________________________________________________, _____________________________________________________________.
+B. HOUSING PROVIDER SIGNATURE(S):
+(Signature) By _____________________________________________________________ Date: _____________________
+Printed name of Housing Provider: {{hp1_name}}
+☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+Address _____________________________________ City _____________________ State _______ Zip _____________________
+Telephone {{hp1_phone}} Text _____________________ E-mail {{hp1_email}}
+
+(Signature) By _____________________________________________________________ Date: _____________________
+Printed name of Housing Provider: _____________________________________________________________
+☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+Address _____________________________________ City _____________________ State _______ Zip _____________________
+Telephone _____________________ Text _____________________ E-mail _____________________________________
+☐ IF MORE THAN TWO SIGNERS, USE Additional Signature Addendum.
+
+

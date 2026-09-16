@@ -5,7 +5,11 @@ pydantic-settings==2.15.0
 gspread==6.1.2
 google-auth==2.57.1
 google-cloud-storage==2.18.2
-docxtpl==0.18.0
 python-multipart==0.0.9
 google-adk==2.8.0
 litellm==1.99.0
+pymupdf==1.28.2
+reportlab==5.0.1
+motor==3.6.0
+pyjwt==2.10.1
+bcrypt==4.2.1

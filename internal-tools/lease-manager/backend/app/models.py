@@ -2,14 +2,22 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-LeaseStatus = Literal["draft", "sent", "signed"]
+LeaseStatus = Literal["draft", "final", "signed"]
 TenantStatus = Literal["active", "past", "pending"]
+DocumentType = Literal["insurance", "signed_lease", "other"]
 
 
 class Property(BaseModel):
     property_id: str
     address: str
+    street: str = ""
+    city: str = ""
+    state: str = ""
+    postal_code: str = ""
     unit_count: int
+    # Not stored - computed by db.list_properties() as the sum of this
+    # property's active tenants' rent (0 if vacant). Rent is set per
+    # tenant now, not per property - see Tenant.rent.
     rent: float
     notes: str = ""
     county: str = ""
@@ -21,12 +29,28 @@ class Property(BaseModel):
     current_tenants: list[str] = []
 
 
+class PropertyCreate(BaseModel):
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    unit_count: int = 1
+    notes: str = ""
+    county: str = ""
+    hoa_name: str = ""
+    parking_arrangement: str = ""
+    utilities_split: str = ""
+    keys_issued: str = ""
+    key_replacement_fee: str = ""
+
+
 class Tenant(BaseModel):
     tenant_id: str
     name: str
     email: str
     phone: str
     property_id: str
+    rent: float = 0
     lease_start: str
     lease_end: str
     status: TenantStatus = "pending"
@@ -41,6 +65,7 @@ class TenantCreate(BaseModel):
     email: str
     phone: str
     property_id: str
+    rent: float = 0
     lease_start: str
     lease_end: str
     occupants: str = ""
@@ -70,3 +95,55 @@ class LeaseGenerateRequest(BaseModel):
     lease_start: str
     lease_end: str
     notes: Optional[str] = None
+
+
+class InsuranceRecord(BaseModel):
+    insurance_id: str
+    property_id: str
+    provider: str
+    policy_number: str
+    coverage_amount: float = 0
+    effective_date: str = ""
+    expiration_date: str = ""
+    gcs_path: str = ""
+    uploaded_date: str = ""
+
+
+class DocumentAnalysisResult(BaseModel):
+    """Structured output the LLM fills in for one uploaded document."""
+
+    document_type: DocumentType
+    matched_property_id: Optional[str] = None
+    tenant_name: Optional[str] = None
+    provider: str = ""
+    policy_number: str = ""
+    coverage_amount: float = 0
+    effective_date: str = ""
+    expiration_date: str = ""
+    summary: str
+
+
+class DocumentAnalysisResponse(DocumentAnalysisResult):
+    matched_lease_id: Optional[str] = None
+    gcs_path: str
+    filename: str
+
+
+class DocumentApplyRequest(BaseModel):
+    confirmed: bool
+    document_type: DocumentType
+    gcs_path: str
+    matched_property_id: Optional[str] = None
+    matched_lease_id: Optional[str] = None
+    provider: str = ""
+    policy_number: str = ""
+    coverage_amount: float = 0
+    effective_date: str = ""
+    expiration_date: str = ""
+
+
+class DocumentApplyResponse(BaseModel):
+    status: Literal["applied", "cancelled"]
+    message: str
+    insurance_record: Optional[InsuranceRecord] = None
+    lease: Optional[Lease] = None

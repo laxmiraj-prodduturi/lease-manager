@@ -1,25 +1,53 @@
-from fastapi import APIRouter, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
 import io
 
+from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+
+from app.dependencies import get_current_owner_id
 from app.models import Lease, LeaseGenerateRequest
-from app.services import gcs, sheets
-from app.services.lease_doc import render_lease_draft
+from app.services import db, gcs
+from app.services.lease_pdf import build_pdf
+from app.services.lease_pipeline import MissingTemplateError, build_pipeline_answers, load_field_schema, merge_answers
+from app.services.lease_validation import validate_answers
 
 router = APIRouter(prefix="/api/leases", tags=["leases"])
 
-TEMPLATE_NAME = "lease_template.docx"
+TEMPLATE_NAME = "ca_lease_pdf_pipeline"
+
+
+async def _load_property_and_tenant(owner_id: str, lease: dict) -> tuple[dict, dict]:
+    property_ = await db.get_property(owner_id, lease["property_id"])
+    tenants = await db.get_tenants_by_ids(owner_id, [lease["tenant_id"]])
+    if property_ is None or not tenants:
+        raise HTTPException(status_code=404, detail="Lease references missing property/tenant")
+    return property_, tenants[0]
+
+
+async def _get_lease_or_404(owner_id: str, lease_id: str) -> dict:
+    lease = await db.get_lease(owner_id, lease_id)
+    if lease is None:
+        raise HTTPException(status_code=404, detail="Lease not found")
+    return lease
+
+
+async def _build_defaults(owner_id: str, property_: dict, tenant: dict, lease: dict) -> dict:
+    template = await db.get_standard_template(owner_id)
+    try:
+        return build_pipeline_answers(template, property_, tenant, lease)
+    except MissingTemplateError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.get("", response_model=list[Lease])
-def get_leases():
-    return sheets.list_leases()
+async def get_leases(owner_id: str = Depends(get_current_owner_id)):
+    return await db.list_leases(owner_id)
 
 
 @router.post("/generate", response_model=Lease)
-def generate_lease(payload: LeaseGenerateRequest):
+async def generate_lease(payload: LeaseGenerateRequest, owner_id: str = Depends(get_current_owner_id)):
     try:
-        created = sheets.create_leases(
+        created = await db.create_leases(
+            owner_id,
             payload.property_id,
             payload.tenant_ids,
             TEMPLATE_NAME,
@@ -33,59 +61,79 @@ def generate_lease(payload: LeaseGenerateRequest):
     return created[0]
 
 
-@router.get("/{lease_id}/draft")
-def download_draft(lease_id: str):
-    """Regenerates the draft .docx on demand from the current Sheets data + template."""
-    lease = sheets.get_lease(lease_id)
-    if lease is None:
-        raise HTTPException(status_code=404, detail="Lease not found")
+@router.get("/{lease_id}/review")
+async def get_lease_review(lease_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """The review form's field schema plus this lease's current answers
+    (auto-derived defaults, overlaid with anything already saved from a
+    previous visit to the review form).
+    """
+    lease = await _get_lease_or_404(owner_id, lease_id)
+    property_, tenant = await _load_property_and_tenant(owner_id, lease)
 
-    property_ = sheets.get_property(lease["property_id"])
-    tenants = sheets.get_tenants_by_ids([lease["tenant_id"]])
-    if property_ is None or not tenants:
-        raise HTTPException(status_code=404, detail="Lease references missing property/tenant")
-
-    tenant = tenants[0]
-    context = {
-        "property_address": property_["address"],
-        "tenant_name": tenant["name"],
-        "tenant_email": tenant["email"],
-        "rent": lease["rent"],
-        "lease_start": lease["lease_start"],
-        "lease_end": lease["lease_end"],
-        "generated_date": lease["generated_date"],
-        "county": property_.get("county", ""),
-        "hoa_name": property_.get("hoa_name", ""),
-        "parking_arrangement": property_.get("parking_arrangement", ""),
-        "utilities_split": property_.get("utilities_split", ""),
-        "keys_issued": property_.get("keys_issued", ""),
-        "key_replacement_fee": property_.get("key_replacement_fee", ""),
-        "occupants": tenant.get("occupants", ""),
-        "pet_policy": tenant.get("pet_policy", ""),
-        "security_deposit": tenant.get("security_deposit", ""),
-        "move_in_charges_note": tenant.get("move_in_charges_note", ""),
-        "additional_provisions": lease.get("notes", ""),
+    defaults = await _build_defaults(owner_id, property_, tenant, lease)
+    saved = lease.get("extra_answers") or {}
+    answers = merge_answers(defaults, saved)
+    return {
+        "schema": load_field_schema(),
+        "answers": answers,
+        "blocking_issues": validate_answers(answers),
     }
-    file_bytes = render_lease_draft(context)
-    filename = f"lease-{lease_id}.docx"
+
+
+@router.post("/{lease_id}/answers")
+async def save_lease_answers(
+    lease_id: str, payload: dict = Body(...), owner_id: str = Depends(get_current_owner_id)
+):
+    """Saves the review form's current state so it's used for this lease's
+    draft going forward, and so the form can be reopened and re-edited.
+    """
+    await _get_lease_or_404(owner_id, lease_id)
+    answers = payload.get("answers", {})
+    await db.update_lease_answers(owner_id, lease_id, answers)
+    return {"status": "saved"}
+
+
+@router.get("/{lease_id}/draft")
+async def download_draft(lease_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Regenerates the final lease PDF on demand from the current data,
+    overlaid with any answers saved from the lease's review form.
+    """
+    lease = await _get_lease_or_404(owner_id, lease_id)
+    property_, tenant = await _load_property_and_tenant(owner_id, lease)
+
+    defaults = await _build_defaults(owner_id, property_, tenant, lease)
+    saved = lease.get("extra_answers") or {}
+    answers = merge_answers(defaults, saved)
+    issues = validate_answers(answers)
+    file_bytes = build_pdf(
+        answers,
+        property_["address"],
+        lease.get("notes", ""),
+        answers["agreement_date"],
+        issues=issues,
+    )
+    if not issues and lease["status"] == "draft":
+        await db.update_lease_status(owner_id, lease_id, "final")
+    filename = f"lease-{lease_id}.pdf"
     return StreamingResponse(
         io.BytesIO(file_bytes),
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @router.post("/{lease_id}/signed", response_model=Lease)
-async def upload_signed_lease(lease_id: str, file: UploadFile):
-    lease = sheets.get_lease(lease_id)
+async def upload_signed_lease(
+    lease_id: str, file: UploadFile, owner_id: str = Depends(get_current_owner_id)
+):
+    lease = await db.get_lease(owner_id, lease_id)
     if lease is None:
         raise HTTPException(status_code=404, detail="Lease not found")
 
     content = await file.read()
     gcs_path = gcs.upload_signed_lease(
-        lease["property_id"], lease["tenant_id"], file.filename, content
+        owner_id, lease["property_id"], lease["tenant_id"], file.filename, content
     )
-    sheets.update_lease_signed(lease_id, gcs_path)
+    await db.update_lease_signed(owner_id, lease_id, gcs_path)
 
-    updated = sheets.get_lease(lease_id)
-    return updated
+    return await db.get_lease(owner_id, lease_id)

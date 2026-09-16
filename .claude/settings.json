@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python3 -c ' *)",
+      "Bash(docker compose *)",
+      "Bash(brew trust *)",
+      "Bash(open -a \"MongoDB Compass\")",
+      "Bash(ls /Applications/ | grep -i mongo)",
+      "Read(//Applications/**)",
+      "Bash(open \"/Applications/MongoDB Compass.app\")",
+      "Bash(node test-add-property-debug.mjs)",
+      "Bash(node test-add-property-e2e.mjs)",
+      "Bash(curl -s -b /private/tmp/claude-501/-Volumes-vol2-house-project/59cb9a30-21e9-4db1-98eb-3ade39ebace0/scratchpad/owner_a_cookies.txt http://localhost:8000/api/settings)",
+      "Bash(python3 -c ' *)",
+      "Bash(curl -s -o /dev/null -w 'lease review status: %{http_code}\\\\n' -b /private/tmp/claude-501/-Volumes-vol2-house-project/59cb9a30-21e9-4db1-98eb-3ade39ebace0/scratchpad/owner_a_cookies.txt http://localhost:8000/api/leases/lease-7b4007cf/review)",
+      "Bash(curl -s -o /dev/null -w 'lease draft status: %{http_code}\\\\n' -b /private/tmp/claude-501/-Volumes-vol2-house-project/59cb9a30-21e9-4db1-98eb-3ade39ebace0/scratchpad/owner_a_cookies.txt http://localhost:8000/api/leases/lease-7b4007cf/draft)",
+      "Bash(gcloud config *)",
+      "Bash(node test-places-suggest.mjs)"
+    ]
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "sections": [
+    {
+      "id": "parties_property",
+      "title": "Parties & Property",
+      "fields": [
+        {"id": "agreement_date", "q": "What date is the lease being signed (Agreement date)?", "type": "date"},
+        {"id": "tenant_names", "q": "Full legal name(s) of all Tenant(s)?", "type": "text"},
+        {"id": "housing_provider_name", "q": "Full legal name of the Housing Provider (owner, broker/agent, or property manager signing the lease)?", "type": "text"},
+        {"id": "premises_address", "q": "Full address of the Premises (the rental property)?", "type": "text"},
+        {"id": "occupant_names", "q": "Name(s) of the person(s) who will actually live at the Premises (paragraph 1B)? Usually same as Tenant names.", "type": "text"},
+        {"id": "guest_days", "q": "Max days a guest may stay without written consent (default 14)?", "type": "number", "default": "14"},
+        {"id": "included_personal_property", "q": "Any personal property included with the rental (appliances, furniture, etc.)? Leave blank if none.", "type": "text", "optional": true}
+      ]
+    },
+    {
+      "id": "term",
+      "title": "Term",
+      "fields": [
+        {"id": "commencement_date", "q": "Commencement (move-in) date?", "type": "date"},
+        {"id": "term_type", "q": "Is this a month-to-month tenancy or a fixed-term lease?", "type": "choice", "options": [{"value": "mtm", "label": "Month-to-month"}, {"value": "lease", "label": "Fixed-term lease (has an end date)"}]},
+        {"id": "lease_end_date", "q": "Lease end (termination) date?", "type": "date", "dependsOn": {"term_type": "lease"}},
+        {"id": "lease_end_time", "q": "Time of day the lease terminates (e.g. 11:00)?", "type": "text", "dependsOn": {"term_type": "lease"}},
+        {"id": "lease_end_ampm", "q": "AM or PM for the lease end time?", "type": "choice", "options": [{"value": "AM"}, {"value": "PM"}], "dependsOn": {"term_type": "lease"}}
+      ]
+    },
+    {
+      "id": "rent",
+      "title": "Rent",
+      "fields": [
+        {"id": "rent_amount", "q": "Monthly rent amount ($)?", "type": "currency"},
+        {"id": "rent_due_day", "q": "Day of month rent is due (default 1st)?", "type": "number", "default": "1"},
+        {"id": "rent_payment_method", "q": "How will rent normally be paid?", "type": "choice", "options": [{"value": "check", "label": "Personal check"}, {"value": "money_order", "label": "Money order"}, {"value": "cashiers_check", "label": "Cashier's check"}, {"value": "wire", "label": "Wire / electronic payment"}, {"value": "other", "label": "Other"}]},
+        {"id": "rent_payable_to", "q": "Who/what entity should rent checks be made payable to?", "type": "text", "optional": true},
+        {"id": "rent_apps_accepted", "q": "Are apps like PayPal/Venmo accepted for rent?", "type": "choice", "options": [{"value": "yes", "label": "Accepted"}, {"value": "no", "label": "Not accepted"}]},
+        {"id": "rent_delivery_name", "q": "Name of the person/company rent payments should be delivered to?", "type": "text"},
+        {"id": "rent_delivery_phone", "q": "Phone number for that person/company?", "type": "text", "optional": true},
+        {"id": "rent_delivery_address", "q": "Address rent should be delivered to?", "type": "text"},
+        {"id": "late_charge_amount", "q": "Late charge if rent is late (flat $ amount, or leave blank to use a % instead)?", "type": "currency", "optional": true},
+        {"id": "late_charge_percent", "q": "Late charge as a percent of rent instead (optional, leave blank if using flat $ amount)?", "type": "text", "optional": true},
+        {"id": "late_grace_days", "q": "Grace period in days before rent is considered late (default 5)?", "type": "number", "default": "5"}
+      ]
+    },
+    {
+      "id": "security_deposit",
+      "title": "Security Deposit",
+      "fields": [
+        {"id": "deposit_amount", "q": "Security deposit amount ($)?", "type": "currency"},
+        {"id": "deposit_held_by", "q": "Will the deposit be held by the Owner directly, or in the Broker's trust account?", "type": "choice", "options": [{"value": "owner", "label": "Held by Owner"}, {"value": "broker_trust", "label": "Held in Broker's trust account"}]}
+      ]
+    },
+    {
+      "id": "move_in_costs",
+      "title": "Move-in Costs",
+      "fields": [
+        {"id": "moveIn_payment_method", "q": "Payment method for move-in funds (first month's rent + deposit)?", "type": "choice", "options": [{"value": "check", "label": "Personal check"}, {"value": "money_order", "label": "Money order"}, {"value": "cashiers_check", "label": "Cashier's check"}, {"value": "wire", "label": "Wire / electronic payment"}]},
+        {"id": "rent_payment_received", "q": "How much of the first month's rent has been received so far ($)?", "type": "currency", "optional": true},
+        {"id": "rent_balance_due", "q": "Remaining rent balance due before move-in ($)?", "type": "currency", "optional": true},
+        {"id": "deposit_payment_received", "q": "How much of the security deposit has been received so far ($)?", "type": "currency", "optional": true},
+        {"id": "deposit_balance_due", "q": "Remaining security deposit balance due before move-in ($)?", "type": "currency", "optional": true}
+      ]
+    },
+    {
+      "id": "parking_storage",
+      "title": "Parking & Storage",
+      "fields": [
+        {"id": "parking_allowed", "q": "Is parking provided at the property?", "type": "choice", "options": [{"value": "yes", "label": "Yes, parking is permitted"}, {"value": "no", "label": "No parking on the property"}]},
+        {"id": "parking_description", "q": "Describe the parking (e.g. '1 assigned spot in garage')?", "type": "text", "dependsOn": {"parking_allowed": "yes"}},
+        {"id": "parking_included_in_rent", "q": "Is parking included in the rent, or is there an extra monthly fee?", "type": "choice", "options": [{"value": "included", "label": "Included in rent"}, {"value": "extra", "label": "Extra monthly fee"}], "dependsOn": {"parking_allowed": "yes"}},
+        {"id": "parking_fee", "q": "Monthly parking fee ($), if extra?", "type": "currency", "dependsOn": {"parking_included_in_rent": "extra"}},
+        {"id": "storage_allowed", "q": "Is separate storage space provided?", "type": "choice", "options": [{"value": "yes", "label": "Yes, storage is permitted"}, {"value": "no", "label": "No separate storage"}]},
+        {"id": "storage_description", "q": "Describe the storage space?", "type": "text", "dependsOn": {"storage_allowed": "yes"}},
+        {"id": "storage_included_in_rent", "q": "Is storage included in rent, or an extra fee?", "type": "choice", "options": [{"value": "included", "label": "Included in rent"}, {"value": "extra", "label": "Extra monthly fee"}], "dependsOn": {"storage_allowed": "yes"}},
+        {"id": "storage_fee", "q": "Monthly storage fee ($), if extra?", "type": "currency", "dependsOn": {"storage_included_in_rent": "extra"}}
+      ]
+    },
+    {
+      "id": "utilities",
+      "title": "Utilities",
+      "fields": [
+        {"id": "utilities_tenant_pays", "q": "Which utilities/services does the Tenant pay for?", "type": "text"},
+        {"id": "utilities_provider_pays", "q": "Which utilities (if any) does the Housing Provider pay for instead?", "type": "text", "optional": true},
+        {"id": "water_submeter", "q": "Is water measured by a submeter (Tenant billed based on submeter)?", "type": "checkbox"},
+        {"id": "no_separate_gas", "q": "Does the property lack a separate gas meter?", "type": "checkbox"},
+        {"id": "no_separate_electric", "q": "Does the property lack a separate electric meter?", "type": "checkbox"}
+      ]
+    },
+    {
+      "id": "pets_smoking",
+      "title": "Pets & Smoking",
+      "fields": [
+        {"id": "pets_allowed", "q": "Are pets/animals allowed?", "type": "choice", "options": [{"value": "yes", "label": "Yes (with an Animals Addendum)"}, {"value": "no", "label": "No animals without written consent"}]},
+        {"id": "smoking_allowed", "q": "Is smoking of any kind allowed on the Premises?", "type": "choice", "options": [{"value": "no", "label": "No smoking at all"}, {"value": "some", "label": "Only certain substances allowed"}]},
+        {"id": "smoking_allowed_substances", "q": "Which substances are allowed, if any?", "type": "text", "dependsOn": {"smoking_allowed": "some"}}
+      ]
+    },
+    {
+      "id": "keys_entry",
+      "title": "Keys, Locks & Entry",
+      "fields": [
+        {"id": "num_keys_premises", "q": "How many keys to the Premises will Tenant receive?", "type": "number"},
+        {"id": "num_remotes", "q": "How many garage/gate remote controls?", "type": "number", "optional": true},
+        {"id": "num_mailbox_keys", "q": "How many mailbox keys?", "type": "number", "optional": true},
+        {"id": "num_common_area_keys", "q": "How many common-area keys?", "type": "number", "optional": true},
+        {"id": "locks_rekeyed", "q": "Have the locks been re-keyed since the last tenant?", "type": "choice", "options": [{"value": "have", "label": "Yes"}, {"value": "have_not", "label": "No"}]},
+        {"id": "keysafe_allowed", "q": "Is a keysafe/lockbox authorized for entry?", "type": "checkbox"}
+      ]
+    },
+    {
+      "id": "condition_maintenance",
+      "title": "Condition & Maintenance",
+      "fields": [
+        {"id": "landscaping_water_party", "q": "Who waters the garden/landscaping — Housing Provider, Tenant, or the HOA?", "type": "choice", "options": [{"value": "housing_provider", "label": "Housing Provider"}, {"value": "tenant", "label": "Tenant"}, {"value": "hoa", "label": "HOA"}], "optional": true},
+        {"id": "landscaping_maintain_party", "q": "Who maintains the garden/landscaping — Housing Provider, Tenant, or the HOA?", "type": "choice", "options": [{"value": "housing_provider", "label": "Housing Provider"}, {"value": "tenant", "label": "Tenant"}, {"value": "hoa", "label": "HOA"}], "optional": true},
+        {"id": "pest_control_party", "q": "Who pays for periodic pest control — Housing Provider or Tenant?", "type": "choice", "options": [{"value": "housing_provider", "label": "Housing Provider"}, {"value": "tenant", "label": "Tenant"}], "optional": true},
+        {"id": "own_refrigerator", "q": "Will Tenant provide their own refrigerator instead of Housing Provider's?", "type": "checkbox"}
+      ]
+    },
+    {
+      "id": "insurance_misc",
+      "title": "Insurance & Other Requirements",
+      "fields": [
+        {"id": "liability_insurance_required", "q": "Is Tenant required to carry liability insurance naming Housing Provider as additional insured?", "type": "checkbox"},
+        {"id": "liability_insurance_amount", "q": "Minimum liability insurance amount ($), if required?", "type": "currency", "dependsOn": {"liability_insurance_required": true}},
+        {"id": "subletting_short_term_prohibited", "q": "Does the no-subletting rule also cover short-term/vacation rentals (Airbnb, VRBO)?", "type": "choice", "options": [{"value": "applies", "label": "Yes, also prohibited"}, {"value": "not_applies", "label": "No, not covered by this clause"}]}
+      ]
+    },
+    {
+      "id": "hoa",
+      "title": "HOA / Condo (if applicable)",
+      "fields": [
+        {"id": "has_hoa", "q": "Is the property part of a homeowners association (condo/planned development)?", "type": "checkbox"},
+        {"id": "hoa_name", "q": "Name of the HOA?", "type": "text", "dependsOn": {"has_hoa": true}}
+      ]
+    },
+    {
+      "id": "notices",
+      "title": "Notices",
+      "fields": [
+        {"id": "notice_address_housing_provider", "q": "Address where legal notices to the Housing Provider should be sent?", "type": "text"},
+        {"id": "notice_address_tenant", "q": "Address where legal notices to the Tenant should be sent (usually the Premises)?", "type": "text", "optional": true}
+      ]
+    },
+    {
+      "id": "agency_broker",
+      "title": "Agency & Broker Compensation",
+      "fields": [
+        {"id": "has_brokers", "q": "Are any real estate brokers/agents involved in this lease?", "type": "choice", "options": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No, direct owner-tenant lease"}]},
+        {"id": "housing_provider_brokerage", "q": "Housing Provider's brokerage firm name?", "type": "text", "dependsOn": {"has_brokers": "yes"}, "optional": true},
+        {"id": "housing_provider_agent", "q": "Housing Provider's agent name?", "type": "text", "dependsOn": {"has_brokers": "yes"}, "optional": true},
+        {"id": "tenant_brokerage", "q": "Tenant's brokerage firm name?", "type": "text", "dependsOn": {"has_brokers": "yes"}, "optional": true},
+        {"id": "tenant_agent", "q": "Tenant's agent name?", "type": "text", "dependsOn": {"has_brokers": "yes"}, "optional": true}
+      ]
+    },
+    {
+      "id": "management",
+      "title": "Property Management",
+      "fields": [
+        {"id": "managed_by", "q": "Who manages the property day-to-day?", "type": "choice", "options": [{"value": "owner", "label": "Owner"}, {"value": "hp_brokerage", "label": "Housing Provider's brokerage firm"}, {"value": "tenant_brokerage", "label": "Tenant's brokerage firm"}, {"value": "pm_firm", "label": "A separate property management firm"}]},
+        {"id": "pm_firm_name", "q": "Property management / broker firm name?", "type": "text", "dependsOn": {"managed_by": "pm_firm"}, "optional": true},
+        {"id": "pm_agent_name", "q": "Managing agent's name?", "type": "text", "optional": true},
+        {"id": "pm_address", "q": "Property manager's address?", "type": "text", "optional": true},
+        {"id": "pm_phone", "q": "Property manager's phone number?", "type": "text", "optional": true}
+      ]
+    },
+    {
+      "id": "signatures",
+      "title": "Signatures",
+      "fields": [
+        {"id": "tenant1_name", "q": "Printed name of Tenant 1?", "type": "text"},
+        {"id": "tenant1_address", "q": "Tenant 1 mailing address (city/state/zip)?", "type": "text", "optional": true},
+        {"id": "tenant1_phone", "q": "Tenant 1 phone?", "type": "text", "optional": true},
+        {"id": "tenant1_email", "q": "Tenant 1 email?", "type": "text", "optional": true},
+        {"id": "tenant2_name", "q": "Printed name of Tenant 2 (if any)?", "type": "text", "optional": true},
+        {"id": "landlord_entity_name", "q": "Full entity name, if the property is held by a trust/LLC/corporation?", "type": "text", "optional": true},
+        {"id": "hp1_name", "q": "Printed name of Housing Provider (signer 1)?", "type": "text"},
+        {"id": "hp1_phone", "q": "Housing Provider phone?", "type": "text", "optional": true},
+        {"id": "hp1_email", "q": "Housing Provider email?", "type": "text", "optional": true}
+      ]
+    },
+    {
+      "id": "addenda_common",
+      "title": "Shared addendum fields (Bed Bug, Flood, Mold & Ventilation, Rent Cap, Payment Reporting)",
+      "fields": [
+        {"id": "flood_zone_status", "q": "Is the property located in a special flood hazard area?", "type": "choice", "options": [{"value": "not_in_zone", "label": "Not in a flood hazard area"}, {"value": "in_zone", "label": "In a flood hazard area"}]},
+        {"id": "mold_disclosure_status", "q": "Any known mold, water damage, or moisture intrusion at the property?", "type": "choice", "options": [{"value": "none_known", "label": "None known (Recommended default)"}, {"value": "known_condition", "label": "Yes, there's a known/suspected condition"}]},
+        {"id": "mold_known_condition_description", "q": "Briefly describe the known/suspected mold or moisture condition?", "type": "text", "optional": true, "dependsOn": {"mold_disclosure_status": "known_condition"}},
+        {"id": "rentcap_exempt", "q": "Is this property exempt from CA rent cap / just cause eviction rules (e.g. single-family home, not corporate-owned)?", "type": "choice", "options": [{"value": "yes", "label": "Yes, exempt"}, {"value": "no", "label": "No / not sure — leave unchecked"}]},
+        {"id": "rentreporting_exempt", "q": "Is Housing Provider exempt from the positive rent-payment-reporting requirement (fewer than 16 units, not corporate/REIT-owned)?", "type": "choice", "options": [{"value": "yes", "label": "Yes, exempt"}, {"value": "no", "label": "No, must offer reporting"}]},
+        {"id": "rentreporting_bureau", "q": "If offering rent reporting, which credit bureau(s)?", "type": "choice", "options": [{"value": "transunion", "label": "TransUnion"}, {"value": "equifax", "label": "Equifax"}, {"value": "experian", "label": "Experian"}], "optional": true, "dependsOn": {"rentreporting_exempt": "no"}},
+        {"id": "rentreporting_fee", "q": "Monthly fee for rent reporting, if any (max $10)?", "type": "currency", "optional": true, "dependsOn": {"rentreporting_exempt": "no"}}
+      ]
+    }
+  ],
+  "notes": [
+    "Fields not covered here (trust/probate entity details, individual DRE license numbers, interpreter/translator language, guarantor info, HOA rules delivery timelines, exact broker compensation splits) are intentionally left as blank fillable fields in the generated document rather than asked about in the interview — they're edge cases most leases don't need, and remain clickable/editable in Word.",
+    "All five addenda (Bed Bug, Flood Hazard, Rent Cap & Just Cause, Positive Rental Payment Reporting, Fair Housing Advisory) are always included in the combined document.",
+    "The Fair Housing Advisory has no fillable fields of its own besides signatures — it's informational."
+  ]
+}

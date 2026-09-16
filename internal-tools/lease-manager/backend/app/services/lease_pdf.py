@@ -1,0 +1,649 @@
+"""Generates the final CA lease package (main lease + 6 addenda) directly
+as a PDF, using reportlab - no intermediate Word document, no Node.js, no
+LibreOffice. This ports the token-filling and document-layout logic that
+used to live in lease_pipeline's Node.js scripts (render.js /
+generate_combined.js) into pure Python, so the whole pipeline is
+pip-installable with zero system binaries - important for a self-contained
+deployment (this app runs on AWS).
+
+Once a lease reaches this stage, every field has already gone through the
+review form (or the auto-derived defaults), so unlike the old Word-based
+pipeline there's no need for interactive fillable fields in the output -
+any answer still genuinely blank just renders as a plain underlined blank,
+matching how it would print on paper.
+"""
+import json
+import re
+from io import BytesIO
+from pathlib import Path
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas as canvas_mod
+from reportlab.platypus import HRFlowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+PIPELINE_DIR = Path(__file__).resolve().parent.parent.parent / "lease_pipeline"
+TEMPLATES_DIR = PIPELINE_DIR / "templates"
+FONTS_DIR = PIPELINE_DIR / "fonts"
+FIELD_SCHEMA_PATH = PIPELINE_DIR / "field_schema.json"
+
+TEMPLATE_FILES = [
+    "main.tpl.txt",
+    "bedbug.tpl.txt",
+    "flood.tpl.txt",
+    "moldvent.tpl.txt",
+    "rentcap.tpl.txt",
+    "rentalreporting.tpl.txt",
+    "fairhousing.tpl.txt",
+]
+
+NAVY_HEX = "#1F3864"
+GRAY_HEX = "#595959"
+NAVY = colors.HexColor(NAVY_HEX)
+RULE = colors.HexColor("#BFBFBF")
+LIGHT_FILL = colors.HexColor("#EEF2F8")
+HEADER_FILL = colors.HexColor("#DCE6F1")
+GRAY = colors.HexColor(GRAY_HEX)
+BODY_SIZE = 10.5
+
+FONT = "DejaVuSans"
+FONT_BOLD = "DejaVuSans-Bold"
+FONT_ITALIC = "DejaVuSans-Oblique"
+
+FOOTER_LABEL = "Residential Lease Agreement — Complete Package"
+
+# Fields worth bolding wherever they're substituted - the handful of deal
+# terms someone skimming the lease looks for first. Mirrors render.js's
+# BOLD_FIELDS exactly.
+BOLD_FIELDS = {
+    "tenant_names",
+    "tenant1_name",
+    "tenant2_name",
+    "housing_provider_name",
+    "hp1_name",
+    "premises_address",
+    "agreement_date",
+    "commencement_date",
+    "lease_end_date",
+    "rent_amount",
+    "deposit_amount",
+}
+BOLD_START = "\x03"
+BOLD_END = "\x04"
+# A field with a genuine {{token}} in the template but no answer renders
+# this visible flag instead of a silent blank line - so an unresolved fact
+# reads as "needs attention" rather than looking like an intentionally
+# empty optional field. Plain underscore runs already baked into the
+# template text (e.g. a second tenant's address line, the Guarantor block)
+# are unaffected - those are genuinely optional slots, not unresolved facts.
+DEFAULT_BLANK = "[OWNER TO COMPLETE]"
+
+_fonts_registered = False
+
+
+def _register_fonts() -> None:
+    global _fonts_registered
+    if _fonts_registered:
+        return
+    pdfmetrics.registerFont(TTFont(FONT, str(FONTS_DIR / "DejaVuSans.ttf")))
+    pdfmetrics.registerFont(TTFont(FONT_BOLD, str(FONTS_DIR / "DejaVuSans-Bold.ttf")))
+    pdfmetrics.registerFont(TTFont(FONT_ITALIC, str(FONTS_DIR / "DejaVuSans-Oblique.ttf")))
+    pdfmetrics.registerFontFamily(FONT, normal=FONT, bold=FONT_BOLD, italic=FONT_ITALIC)
+    _fonts_registered = True
+
+
+# ---------------------------------------------------------------------------
+# Token filling - ports render.js's fillTemplate/isChecked
+# ---------------------------------------------------------------------------
+
+_CB_RE = re.compile(r"\[\[CB:([\w-]+):([\w-]+)\]\]")
+_FIELD_RE = re.compile(r"\{\{([\w-]+)\}\}")
+
+
+SILENT_BLANK = "_" * 20
+
+_field_meta_cache: dict | None = None
+
+
+def _field_meta() -> dict:
+    """id -> {"optional": bool, "dependsOn": dict|None, "has_default": bool},
+    loaded once from field_schema.json - the same schema the review form
+    renders from, so this stays in sync with it automatically.
+    """
+    global _field_meta_cache
+    if _field_meta_cache is None:
+        schema = json.loads(FIELD_SCHEMA_PATH.read_text(encoding="utf-8"))
+        meta = {}
+        for section in schema["sections"]:
+            for field in section["fields"]:
+                meta[field["id"]] = {
+                    "optional": bool(field.get("optional")),
+                    "dependsOn": field.get("dependsOn"),
+                    "has_default": "default" in field,
+                }
+        _field_meta_cache = meta
+    return _field_meta_cache
+
+
+def _depends_on_satisfied(depends_on: dict, answers: dict) -> bool:
+    for dep_id, expected in depends_on.items():
+        current = answers.get(dep_id)
+        if isinstance(current, list):
+            if str(expected) not in [str(v) for v in current]:
+                return False
+        elif isinstance(expected, bool):
+            if bool(current) != expected:
+                return False
+        elif str(current) != str(expected):
+            return False
+    return True
+
+
+def _blank_needs_flag(field_id: str, answers: dict) -> bool:
+    """False (render a plain blank) when a missing value isn't actually an
+    unresolved fact: the field is marked optional, has a schema "default"
+    already stated as fixed text in the template (e.g. "5 (or {{...}})"
+    where "5" is already correct), or depends on another answer that
+    isn't currently in effect (e.g. a parking fee when parking is included
+    in rent, or an HOA name when there's no HOA). True (show
+    "[OWNER TO COMPLETE]") only for a field that's actually relevant here
+    and still missing.
+    """
+    meta = _field_meta().get(field_id)
+    if meta is None:
+        return True
+    if meta["optional"] or meta["has_default"]:
+        return False
+    depends_on = meta["dependsOn"]
+    if depends_on and not _depends_on_satisfied(depends_on, answers):
+        return False
+    return True
+
+
+def _is_checked(answers: dict, field_id: str, value: str) -> bool:
+    ans = answers.get(field_id)
+    if ans is None or ans == "":
+        return False
+    if isinstance(ans, list):
+        return value in [str(v) for v in ans]
+    if ans is True:
+        return value == "yes"
+    if ans is False:
+        return False
+    return str(ans) == str(value)
+
+
+def _fill_template(text: str, answers: dict) -> str:
+    def cb_sub(m: re.Match) -> str:
+        return "☑" if _is_checked(answers, m.group(1), m.group(2)) else "☐"
+
+    out = _CB_RE.sub(cb_sub, text)
+
+    def field_sub(m: re.Match) -> str:
+        field_id = m.group(1)
+        v = answers.get(field_id)
+        if v is None or v == "":
+            return DEFAULT_BLANK if _blank_needs_flag(field_id, answers) else SILENT_BLANK
+        s = str(v)
+        return f"{BOLD_START}{s}{BOLD_END}" if field_id in BOLD_FIELDS else s
+
+    return _FIELD_RE.sub(field_sub, out)
+
+
+def fill_all_templates(answers: dict) -> dict[str, str]:
+    return {
+        name: _fill_template((TEMPLATES_DIR / name).read_text(encoding="utf-8"), answers)
+        for name in TEMPLATE_FILES
+    }
+
+
+# ---------------------------------------------------------------------------
+# Manual patches for this landlord's trust details - not tokenized in
+# main.tpl.txt, so patched directly into the filled text. See
+# lease_pipeline/SKILL.md's "Standing defaults" section for why these
+# specific paragraphs need hand-patching for The Prodduturi Revocable Trust.
+# ---------------------------------------------------------------------------
+
+LANDLORD_ADDRESS_STREET = "16921 Van Gogh Dr"
+LANDLORD_ADDRESS_CITY = "Lathrop"
+LANDLORD_ADDRESS_STATE = "CA"
+LANDLORD_ADDRESS_ZIP = "95330"
+LANDLORD_TRUSTEE_1 = "Laxmi Raj Reddy"
+LANDLORD_TRUSTEE_2 = "Mamatha Prodduturi"
+
+
+def _patch_housing_provider_block(main_txt: str) -> str:
+    # Anchored on the text alone, not on the checkbox character: the entity
+    # box is now driven by the owner's own settings ([[CB:is_entity_provider]]
+    # in main.tpl.txt), so by this point it may already be ☑ or ☐. The
+    # entity name is likewise a {{landlord_entity_name}} token now - both
+    # used to be stamped here from module constants, which meant every
+    # owner's lease printed one particular landlord's trust name.
+    anchor = "ENTITY HOUSING PROVIDER:"
+    idx = main_txt.find(anchor)
+    if idx == -1:
+        return main_txt
+    head, tail = main_txt[:idx], main_txt[idx:]
+
+    tail = tail.replace(
+        "(4) Legally Authorized Signer(s): " + "_" * 61 + ", " + "_" * 61 + ".",
+        f"(4) Legally Authorized Signer(s): {LANDLORD_TRUSTEE_1}, {LANDLORD_TRUSTEE_2}.",
+        1,
+    )
+    tail = tail.replace(
+        "Printed name of Housing Provider: " + "_" * 61,
+        f"Printed name of Housing Provider: {BOLD_START}{LANDLORD_TRUSTEE_2}, Trustee{BOLD_END}",
+        1,
+    )
+    address_blank = (
+        "Address " + "_" * 37 + " City " + "_" * 21 + " State " + "_" * 7 + " Zip " + "_" * 21
+    )
+    address_filled = (
+        f"Address {LANDLORD_ADDRESS_STREET} City {LANDLORD_ADDRESS_CITY} "
+        f"State {LANDLORD_ADDRESS_STATE} Zip {LANDLORD_ADDRESS_ZIP}"
+    )
+    tail = tail.replace(address_blank, address_filled)
+
+    return head + tail
+
+
+def _patch_additional_provisions(main_txt: str, notes: str) -> str:
+    if not notes:
+        return main_txt
+    blank_line = "☐ Other Terms: " + "_" * 61
+    if blank_line not in main_txt:
+        return main_txt
+    return main_txt.replace(blank_line, f"☑ Other Terms: {notes}", 1)
+
+
+# ---------------------------------------------------------------------------
+# Line classification - ports generate_combined.js's classifyIndent /
+# isInstructionLine / runsFromLine
+# ---------------------------------------------------------------------------
+
+_RUN_SPLIT_RE = re.compile(r"(_{3,}|☐|☑|\x03[^\x04]*\x04)")
+_INSTRUCTION_RE = re.compile(r"^\(.*(check|If checked).*\)\s*:?\s*$", re.IGNORECASE)
+
+_INDENT_PT = {
+    1: (16, 16),
+    2: (31, 15),
+    3: (46, 15),
+}
+
+
+def _xml_escape(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _line_to_markup(line: str) -> str:
+    parts = _RUN_SPLIT_RE.split(line)
+    out = []
+    for part in parts:
+        if part == "":
+            continue
+        if re.fullmatch(r"_{3,}", part):
+            n = min(len(part), 30)
+            out.append(f"<u>{chr(0xA0) * n}</u>")
+        elif part in ("☐", "☑"):
+            out.append(part)
+        elif part.startswith(BOLD_START) and part.endswith(BOLD_END):
+            out.append(f"<b>{_xml_escape(part[1:-1])}</b>")
+        else:
+            out.append(_xml_escape(part))
+    return "".join(out)
+
+
+def _classify_indent(line: str):
+    rest = line.lstrip()
+    checkbox = None
+    if rest.startswith("☐"):
+        checkbox = "unchecked"
+        rest = rest[1:].lstrip()
+    elif rest.startswith("☑"):
+        checkbox = "checked"
+        rest = rest[1:].lstrip()
+
+    # A combined "A. (1) ..." label - a lettered item introducing its first
+    # numbered sub-choice on the same line - must align with its sibling
+    # "(2) ..." line below it, which classifies at level 2 below. Matched
+    # before the plain single-letter pattern, which would otherwise claim
+    # it at level 1 and leave the two checkboxes at different indents.
+    m = re.match(r"^([A-Z]\.\s+\(\d+\))\s+(.*)$", rest, re.S)
+    if m:
+        return {"level": 2, "label": m.group(1), "body": m.group(2), "checkbox": checkbox}
+
+    for level, pattern in ((3, r"^(\([A-Za-z]\))\s+(.*)$"), (2, r"^(\(\d+\))\s+(.*)$"), (1, r"^([A-Z]\.)\s+(.*)$")):
+        m = re.match(pattern, rest, re.S)
+        if m:
+            return {"level": level, "label": m.group(1), "body": m.group(2), "checkbox": checkbox}
+
+    if checkbox:
+        return {"level": 1, "label": "", "body": rest, "checkbox": checkbox}
+    return None
+
+
+def _is_instruction_line(line: str) -> bool:
+    return bool(_INSTRUCTION_RE.match(line.strip()))
+
+
+# ---------------------------------------------------------------------------
+# Paragraph styles
+# ---------------------------------------------------------------------------
+
+
+def _styles():
+    return {
+        "title": ParagraphStyle(
+            "title", fontName=FONT_BOLD, fontSize=14, alignment=TA_CENTER,
+            textColor=NAVY, spaceBefore=8, spaceAfter=4, leading=17,
+        ),
+        "sub": ParagraphStyle(
+            "sub", fontName=FONT_ITALIC, fontSize=9, alignment=TA_CENTER,
+            textColor=GRAY, spaceAfter=11, leading=11,
+        ),
+        "section_line": ParagraphStyle(
+            "section_line", fontName=FONT, fontSize=BODY_SIZE,
+            spaceBefore=13, spaceAfter=2, leading=14,
+        ),
+        "field": ParagraphStyle(
+            "field", fontName=FONT, fontSize=BODY_SIZE, spaceAfter=6, leading=13,
+        ),
+        "note": ParagraphStyle(
+            "note", fontName=FONT, fontSize=9.5, textColor=NAVY, leading=12.5,
+        ),
+        "instruction": ParagraphStyle(
+            "instruction", fontName=FONT_ITALIC, fontSize=BODY_SIZE - 1,
+            textColor=GRAY, spaceBefore=2, spaceAfter=5, leading=12,
+        ),
+        "body": ParagraphStyle(
+            "body", fontName=FONT, fontSize=BODY_SIZE, spaceAfter=6, leading=13,
+        ),
+    }
+
+
+def _list_style(styles: dict, level: int) -> ParagraphStyle:
+    left, hanging = _INDENT_PT[level]
+    return ParagraphStyle(
+        f"list{level}",
+        parent=styles["body"],
+        leftIndent=left,
+        firstLineIndent=-hanging,
+        spaceAfter=6,
+    )
+
+
+def _parse_money(s: str) -> float:
+    try:
+        return float(re.sub(r"[^0-9.]", "", s) or 0)
+    except ValueError:
+        return 0.0
+
+
+def _move_in_costs_table(answers: dict, styles: dict) -> Table:
+    header_style = ParagraphStyle("th", fontName=FONT_BOLD, fontSize=8, textColor=NAVY)
+    body_style = ParagraphStyle("td", fontName=FONT, fontSize=8)
+
+    rent = _parse_money(str(answers.get("rent_amount", "")))
+    deposit = _parse_money(str(answers.get("deposit_amount", "")))
+    total = rent + deposit
+    payable_to = str(answers.get("rent_payable_to") or "")
+    unknown = "[OWNER TO COMPLETE]"
+
+    rent_received = _parse_money(str(answers.get("rent_payment_received", "")))
+    rent_balance = _parse_money(str(answers.get("rent_balance_due", "")))
+    deposit_received = _parse_money(str(answers.get("deposit_payment_received", "")))
+    deposit_balance = _parse_money(str(answers.get("deposit_balance_due", "")))
+    total_received = rent_received + deposit_received
+    total_balance = rent_balance + deposit_balance
+
+    def money_or_unknown(value: str, amount: float) -> str:
+        return f"${amount:,.2f}" if value else unknown
+
+    def p(text, style=body_style):
+        return Paragraph(_xml_escape(text), style)
+
+    headers = ["Category", "Total Due", "Payment Received", "Balance Due", "Due Date", "Payable To"]
+    rows = [
+        [
+            "Rent",
+            f"${rent:,.2f}" if rent else "",
+            money_or_unknown(answers.get("rent_payment_received"), rent_received),
+            money_or_unknown(answers.get("rent_balance_due"), rent_balance),
+            "Before move-in",
+            payable_to,
+        ],
+        [
+            "Security Deposit",
+            f"${deposit:,.2f}" if deposit else "",
+            money_or_unknown(answers.get("deposit_payment_received"), deposit_received),
+            money_or_unknown(answers.get("deposit_balance_due"), deposit_balance),
+            "Before move-in",
+            payable_to,
+        ],
+        ["Other", "", "", "", "", ""],
+        ["Other", "", "", "", "", ""],
+        [
+            "Total",
+            f"${total:,.2f}" if total else "",
+            f"${total_received:,.2f}" if (answers.get("rent_payment_received") or answers.get("deposit_payment_received")) else "",
+            f"${total_balance:,.2f}" if (answers.get("rent_balance_due") or answers.get("deposit_balance_due")) else "",
+            "",
+            "",
+        ],
+    ]
+    data = [[p(h, header_style) for h in headers]] + [[p(c) for c in row] for row in rows]
+    col_widths = [1.1 * inch, 0.75 * inch, 1.3 * inch, 1.3 * inch, 0.85 * inch, 1.2 * inch]
+    table = Table(data, colWidths=col_widths)
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), HEADER_FILL),
+                ("GRID", (0, 0), (-1, -1), 0.5, RULE),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    return table
+
+
+def _note_box(text: str, styles: dict) -> Table:
+    table = Table([[Paragraph(_line_to_markup(text), styles["note"])]], colWidths=[6.5 * inch])
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), LIGHT_FILL),
+                ("BOX", (0, 0), (-1, -1), 1, NAVY),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ]
+        )
+    )
+    return table
+
+
+DANGER = colors.HexColor("#B91C1C")
+DANGER_FILL = colors.HexColor("#FEF2F2")
+
+
+def _warning_banner(issues: list[str], styles: dict) -> Table:
+    """A visible, hard-to-miss banner listing unresolved items - so an
+    incomplete draft (guessed exemptions, missing required fields) can't
+    be mistaken for a document that's actually ready to sign.
+    """
+    heading_style = ParagraphStyle(
+        "warn_heading", fontName=FONT_BOLD, fontSize=10.5, textColor=DANGER, spaceAfter=4,
+    )
+    item_style = ParagraphStyle(
+        "warn_item", fontName=FONT, fontSize=9, textColor=DANGER, leftIndent=12,
+        firstLineIndent=-12, spaceAfter=2, leading=11,
+    )
+    cell_content = [Paragraph("NOT READY TO SIGN - unresolved items", heading_style)]
+    for issue in issues:
+        cell_content.append(Paragraph(f"•  {_xml_escape(issue)}", item_style))
+
+    table = Table([[cell_content]], colWidths=[6.5 * inch])
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), DANGER_FILL),
+                ("BOX", (0, 0), (-1, -1), 1.2, DANGER),
+                ("TOPPADDING", (0, 0), (-1, -1), 9),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ]
+        )
+    )
+    return table
+
+
+def _build_flowables(text: str, answers: dict, styles: dict) -> list:
+    flowables = []
+    for raw_line in text.split("\n"):
+        line = raw_line
+        if line.strip() == "":
+            flowables.append(Spacer(1, 5))
+            continue
+
+        if line.startswith("@@TITLE@@"):
+            flowables.append(Paragraph(_xml_escape(line[len("@@TITLE@@") :]), styles["title"]))
+            continue
+        if line.startswith("@@SUB@@"):
+            flowables.append(Paragraph(_xml_escape(line[len("@@SUB@@") :]), styles["sub"]))
+            continue
+        if line.startswith("@@SEC@@"):
+            sec_text = line[len("@@SEC@@") :]
+            # Only the "N. HEADING:" label gets the bold/navy/larger treatment
+            # - any trailing body text on the same line (e.g. "2. TERM: The
+            # term begins on...") renders as normal body copy, matching how
+            # the original design only emphasizes the label itself.
+            m = re.match(r"^([^:]+:)(.*)$", sec_text, re.S)
+            label, rest = (m.group(1), m.group(2)) if m else (sec_text, "")
+            label_markup = f'<font name="{FONT_BOLD}" color="{NAVY_HEX}" size="11">{_line_to_markup(label)}</font>'
+            rest_markup = _line_to_markup(rest) if rest else ""
+            flowables.append(Paragraph(label_markup + rest_markup, styles["section_line"]))
+            flowables.append(HRFlowable(width="100%", thickness=0.5, color=RULE, spaceBefore=3, spaceAfter=6))
+            continue
+        if line.startswith("@@FIELD@@"):
+            flowables.append(Paragraph(_line_to_markup(line[len("@@FIELD@@") :]), styles["field"]))
+            continue
+        if line.startswith("@@NOTE@@"):
+            flowables.append(Spacer(1, 8))
+            flowables.append(_note_box(line[len("@@NOTE@@") :], styles))
+            continue
+        if line.startswith("@@TABLE5@@"):
+            flowables.append(_move_in_costs_table(answers, styles))
+            flowables.append(Spacer(1, 10))
+            continue
+
+        if _is_instruction_line(line):
+            flowables.append(Paragraph(_line_to_markup(line), styles["instruction"]))
+            continue
+
+        cls = _classify_indent(line)
+        if cls:
+            cb_prefix = "☑  " if cls["checkbox"] == "checked" else "☐  " if cls["checkbox"] == "unchecked" else ""
+            label = f"{cls['label']}  " if cls["label"] else ""
+            body_markup = _line_to_markup(cls["body"])
+            markup = f"{cb_prefix}{label}{body_markup}"
+            flowables.append(Paragraph(markup, _list_style(styles, cls["level"])))
+            continue
+
+        flowables.append(Paragraph(_line_to_markup(line), styles["body"]))
+
+    return flowables
+
+
+# ---------------------------------------------------------------------------
+# Page chrome (running header + "Page N of M" footer)
+# ---------------------------------------------------------------------------
+
+
+def _make_canvas_class(premises_display: str, date_display: str):
+    page_w, page_h = LETTER
+    margin = 0.75 * inch
+
+    class _NumberedCanvas(canvas_mod.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            total = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self._draw_chrome(total)
+                canvas_mod.Canvas.showPage(self)
+            canvas_mod.Canvas.save(self)
+
+        def _draw_chrome(self, total: int) -> None:
+            self.setFont(FONT, 8)
+            self.setFillColor(GRAY)
+            self.drawString(margin, page_h - 0.55 * inch, f"Premises: {premises_display}     Date: {date_display}")
+            self.setStrokeColor(RULE)
+            self.setLineWidth(0.5)
+            self.line(margin, page_h - 0.62 * inch, page_w - margin, page_h - 0.62 * inch)
+
+            self.setFont(FONT, 7)
+            footer_text = f"{FOOTER_LABEL}   |   Page {self._pageNumber} of {total}"
+            self.drawCentredString(page_w / 2, 0.5 * inch, footer_text)
+            self.line(margin, 0.6 * inch, page_w - margin, 0.6 * inch)
+
+    return _NumberedCanvas
+
+
+# ---------------------------------------------------------------------------
+# Top-level entry point
+# ---------------------------------------------------------------------------
+
+
+def build_pdf(
+    answers: dict,
+    premises_address: str,
+    notes: str,
+    agreement_date_display: str,
+    issues: list[str] | None = None,
+) -> bytes:
+    _register_fonts()
+    filled = fill_all_templates(answers)
+    filled["main.tpl.txt"] = _patch_housing_provider_block(filled["main.tpl.txt"])
+    filled["main.tpl.txt"] = _patch_additional_provisions(filled["main.tpl.txt"], notes)
+
+    styles = _styles()
+    flowables = []
+    if issues:
+        flowables.append(_warning_banner(issues, styles))
+        flowables.append(Spacer(1, 10))
+    for i, name in enumerate(TEMPLATE_FILES):
+        if i > 0:
+            flowables.append(PageBreak())
+        flowables.extend(_build_flowables(filled[name], answers, styles))
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=LETTER,
+        topMargin=0.9 * inch,
+        bottomMargin=0.8 * inch,
+        leftMargin=0.75 * inch,
+        rightMargin=0.75 * inch,
+        title="Residential Lease Agreement",
+    )
+    doc.build(
+        flowables,
+        canvasmaker=_make_canvas_class(premises_address, agreement_date_display),
+    )
+    return buffer.getvalue()

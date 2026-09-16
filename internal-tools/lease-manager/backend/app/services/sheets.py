@@ -12,6 +12,7 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 PROPERTIES_TAB = "Properties"
 TENANTS_TAB = "Tenants"
 LEASES_TAB = "Leases"
+INSURANCE_TAB = "Insurance"
 
 
 @lru_cache
@@ -34,6 +35,7 @@ _SPREADSHEET_BY_TAB = {
     PROPERTIES_TAB: _properties_sheet,
     TENANTS_TAB: _tenants_leases_sheet,
     LEASES_TAB: _tenants_leases_sheet,
+    INSURANCE_TAB: _tenants_leases_sheet,
 }
 
 
@@ -162,6 +164,7 @@ def add_lease(
         "lease_start": lease_start,
         "lease_end": lease_end,
         "notes": notes,
+        "extra_answers_json": "{}",
     }
     _append_row(
         LEASES_TAB,
@@ -177,6 +180,7 @@ def add_lease(
             row["lease_start"],
             row["lease_end"],
             row["notes"],
+            row["extra_answers_json"],
         ],
     )
     return row
@@ -226,3 +230,94 @@ def update_lease_signed(lease_id: str, signed_doc_link: str) -> None:
     status_col = header.index("status") + 1
     worksheet.update_cell(cell.row, link_col, signed_doc_link)
     worksheet.update_cell(cell.row, status_col, "signed")
+
+
+def update_lease_status(lease_id: str, status: str) -> None:
+    worksheet = _worksheet(LEASES_TAB)
+    cell = worksheet.find(lease_id)
+    if cell is None:
+        raise ValueError(f"Lease {lease_id} not found")
+    header = worksheet.row_values(1)
+    status_col = header.index("status") + 1
+    worksheet.update_cell(cell.row, status_col, status)
+
+
+def update_lease_answers(lease_id: str, extra_answers_json: str) -> None:
+    """Saves the full lease-review form state (JSON string) for a lease,
+    so it can be reloaded and re-edited, and so draft generation overlays
+    it on top of the auto-derived defaults.
+    """
+    worksheet = _worksheet(LEASES_TAB)
+    cell = worksheet.find(lease_id)
+    if cell is None:
+        raise ValueError(f"Lease {lease_id} not found")
+    header = worksheet.row_values(1)
+    col = header.index("extra_answers_json") + 1
+    worksheet.update_cell(cell.row, col, extra_answers_json)
+
+
+def find_draft_lease_by_tenant_name(tenant_name: str) -> dict | None:
+    """Best-effort match for an uploaded signed-lease document: finds a
+    tenant by case-insensitive name match, then their most recently
+    generated draft lease. Used because a document's extracted tenant name
+    has no way to know our internal lease_id.
+    """
+    name = tenant_name.strip().lower()
+    tenants = [t for t in _worksheet_records(TENANTS_TAB) if t["name"].strip().lower() == name]
+    if not tenants:
+        return None
+    tenant_ids = {t["tenant_id"] for t in tenants}
+
+    candidates = [
+        lease
+        for lease in _worksheet_records(LEASES_TAB)
+        if lease["tenant_id"] in tenant_ids and lease["status"] == "draft"
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda lease: lease["generated_date"])
+
+
+def list_insurance_records(property_id: str | None = None) -> list[dict]:
+    records = _worksheet_records(INSURANCE_TAB)
+    if property_id:
+        records = [r for r in records if r["property_id"] == property_id]
+    return records
+
+
+def add_insurance_record(
+    property_id: str,
+    provider: str,
+    policy_number: str,
+    coverage_amount: float,
+    effective_date: str,
+    expiration_date: str,
+    gcs_path: str,
+) -> dict:
+    insurance_id = _new_id("ins")
+    row = {
+        "insurance_id": insurance_id,
+        "property_id": property_id,
+        "provider": provider,
+        "policy_number": policy_number,
+        "coverage_amount": coverage_amount,
+        "effective_date": effective_date,
+        "expiration_date": expiration_date,
+        "gcs_path": gcs_path,
+        "uploaded_date": date.today().isoformat(),
+    }
+    _append_row(
+        INSURANCE_TAB,
+        [
+            row["insurance_id"],
+            row["property_id"],
+            row["provider"],
+            row["policy_number"],
+            row["coverage_amount"],
+            row["effective_date"],
+            row["expiration_date"],
+            row["gcs_path"],
+            row["uploaded_date"],
+        ],
+    )
+    return row

@@ -1,0 +1,35 @@
+@@TITLE@@LEASE/RENTAL MOLD AND VENTILATION ADDENDUM
+@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement
+
+@@FIELD@@The following terms and conditions are hereby incorporated in and made a part of the Residential Lease or Month-to-Month Rental Agreement, ☐ OR Residential Lease After Sale, ☐ Other _____________________________________________________________ ("Agreement"), dated {{agreement_date}}, on property known as {{premises_address}}, in which {{tenant_names}} is referred to as "Tenant" and {{housing_provider_name}} is referred to as "Housing Provider".
+
+@@SEC@@1. PURPOSE: This Addendum provides information regarding mold and ventilation, and establishes the respective responsibilities of Housing Provider and Tenant for minimizing moisture and mold conditions at the Premises.
+
+@@SEC@@2. MOLD DISCLOSURE:
+[[CB:mold_disclosure_status:none_known]] 1. Housing Provider has no knowledge of any current moisture intrusion, water damage, or visible mold condition at the Premises.
+[[CB:mold_disclosure_status:known_condition]] OR Housing Provider discloses the following known or suspected moisture, water damage, or mold condition(s): {{mold_known_condition_description}}
+
+@@SEC@@3. VENTILATION SYSTEMS: The Premises is equipped with mechanical and/or natural ventilation (including, where applicable, bathroom exhaust fans, kitchen ventilation, operable windows, and HVAC systems) intended to reduce indoor humidity and moisture buildup, consistent with applicable building and health and safety codes.
+
+@@SEC@@4. TENANT RESPONSIBILITIES: Tenant agrees to:
+A. Use ventilation fans and open windows, where reasonably possible, to reduce condensation and humidity, particularly when cooking, bathing, or showering.
+B. Promptly notify Housing Provider, in writing, of any water leaks, intrusion, excessive condensation, or visible mold or mildew.
+C. Not block, cover, or disable any ventilation fan, vent, or HVAC component.
+D. Avoid conditions that promote mold growth, including allowing standing water, overwatering indoor plants near walls, or storing damp materials against walls.
+E. Maintain reasonable indoor temperatures and allow adequate air circulation.
+
+@@SEC@@5. HOUSING PROVIDER RESPONSIBILITIES: Housing Provider agrees to:
+A. Maintain the roof, exterior walls, windows, plumbing, and ventilation systems in reasonable working order to prevent water intrusion.
+B. Respond promptly to Tenant's written reports of leaks, water intrusion, or suspected mold, and take reasonable steps to investigate and remediate as required by law.
+C. Comply with applicable state and local building, health, and safety codes relating to mold and ventilation.
+
+@@SEC@@6. INFORMATIONAL BOOKLET: Tenant acknowledges having received, or having been given the opportunity to receive, the booklet "Information on Dampness and Mold for Renters in California," published pursuant to the 2001 Toxic Mold Protection Act (California Health and Safety Code § 26100 et seq.).
+
+@@SEC@@7. NO WARRANTY: This Addendum is not a warranty or guarantee that the Premises is or will remain free of moisture or mold. Housing Provider and Tenant acknowledge that mold can develop rapidly under certain conditions, and that timely reporting and reasonable maintenance by both parties are essential to minimizing mold-related issues.
+
+The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+

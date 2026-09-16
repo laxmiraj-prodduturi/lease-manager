@@ -1,8 +1,9 @@
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.dependencies import get_current_owner_id
 from app.services.agent import run_chat
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -26,5 +27,5 @@ class ChatResponse(BaseModel):
 
 
 @router.post("", response_model=ChatResponse)
-async def chat(payload: ChatRequest):
-    return await run_chat(payload.session_id, payload.message)
+async def chat(payload: ChatRequest, owner_id: str = Depends(get_current_owner_id)):
+    return await run_chat(owner_id, payload.session_id, payload.message)

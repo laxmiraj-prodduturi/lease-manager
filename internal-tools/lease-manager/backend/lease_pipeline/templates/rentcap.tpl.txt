@@ -1,0 +1,27 @@
+@@TITLE@@RENT CAP AND JUST CAUSE ADDENDUM
+@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement. State or local laws may limit the availability of certain exemptions; check with a qualified California real estate attorney before proceeding.
+
+The following terms and conditions are hereby incorporated and made part of the Residential Lease or Month-to-Month Rental Agreement dated {{agreement_date}} on property known as {{premises_address}}, in which {{tenant_names}} is referred to as "Tenant" and {{housing_provider_name}} is referred to as "Housing Provider".
+
+@@SEC@@I. RENT CAP AND JUST CAUSE ADDENDUM TERMS: California law limits the amount rent can be increased (Civil Code § 1947.12) and, after 12–24 months of continuous lawful occupancy, requires a statement of cause in any notice to terminate a tenancy (Civil Code § 1946.2).
+
+@@SEC@@II. EXEMPTIONS TO BOTH RENT CAP AND JUST CAUSE EVICTIONS: (1) Certificate of occupancy issued within the previous 15 years. (2) A two-unit property where one unit was owner-occupied throughout the tenancy. (3) Single-family residential property alienable separately, if the notice below is checked and delivered to Tenant:
+[[CB:rentcap_exempt:yes]] Notice of Exemption: This property is not subject to the rent limits of Civil Code § 1947.12 or the just cause requirements of § 1946.2, and the Owner is not a REIT, corporation, or LLC with a corporate member.
+
+@@SEC@@III. ADDITIONAL EXEMPTIONS APPLICABLE ONLY TO JUST CAUSE EVICTIONS: (1) Shared bathroom/kitchen facilities with an owner who maintains their principal residence there. (2) Single-family owner-occupied residences renting no more than two units or bedrooms.
+
+@@SEC@@IV. RENT CAP REQUIREMENTS: Rent increases are limited to 5% plus the change in cost of living, or 10%, whichever is lower, of the lowest rent charged in the prior 12 months, with no more than two increases in any 12-month period for the same tenant. A new tenancy with no holdover tenant may set its own initial rate.
+
+@@SEC@@V. JUST CAUSE REASONS FOR TERMINATION OF TENANCY:
+1. "At-Fault" Reasons: default in rent payment; breach of a material lease term; nuisance; waste; refusal to renew a similar-term lease after a written request (post-1/1/2020 leases); criminal activity or threats; unauthorized assignment/subletting; refusal to allow lawful entry; unlawful use of the Premises; failure to deliver possession after notice of intent to vacate.
+2. "No-Fault" Reasons: Owner or qualifying family move-in; withdrawal of the Premises from the rental market; unsafe habitation per government order; intent to demolish or substantially remodel.
+3. Just Cause Notices: curable at-fault violations require a notice to cure first; no-fault terminations require relocation assistance equal to one month's rent, paid directly or via a rent waiver for the final month.
+
+*Other exemptions and local rent cap/just cause ordinances may apply. Housing Provider is strongly advised to seek counsel from a qualified California real estate attorney before serving any notice.
+
+The undersigned acknowledge a copy of this document and agree that the terms specified are made a part of the lease or rental agreement specified above.
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Housing Provider (Signature) _____________________________________________________________ Date _____________________
+
