@@ -274,6 +274,36 @@ Per-lease overrides live on that lease's Review & Finish page and beat the
 template defaults, so a property held differently from the rest of the
 portfolio doesn't need a Settings change.
 
+### Co-tenants, and the gate before signing
+
+**One lease names every co-tenant** (`lease.tenant_ids`), because co-tenants
+sign a single agreement and are jointly and severally liable for the whole
+rent — issuing them separate leases for the same premises would read as
+duplicate rent obligations. The rendered form has two signature slots; a
+third co-tenant is flagged as needing the Additional Signature Addendum,
+which this package doesn't generate yet.
+
+**Every page carries Tenant/Housing Provider initials lines**, one tenant
+slot per signer — that's how each party evidences they reviewed all 24
+pages, not just the one they signed.
+
+`lease_validation.py` sorts issues into two severities. **Blocking** means
+the document is wrong on its face (term ends before it starts, zero rent,
+deposit above the legal ceiling, no landlord signer); **warning** means a
+human should look but it may be right for this deal (deposit above one
+month's rent, which is lawful only for a qualifying small landlord). Both
+print in a banner on page 1 of any draft that still has them.
+
+A lease leaves `draft` only via `POST /leases/{id}/ready`, which re-derives
+the answers and refuses with a 422 while anything blocking stands.
+Downloading a draft no longer promotes it — "final" used to mean nothing
+more than "somebody clicked download".
+
+The deposit ceilings encode Civ. Code 1950.5 as amended by AB 12 (in force
+since 1 July 2024). They're guard rails, not legal advice — confirm against
+current law for your situation, and have an attorney read a generated lease
+before the first real signature.
+
 ---
 
 ## API surface
@@ -296,6 +326,7 @@ All routes except `/api/auth/*` require an authenticated session
 | GET    | `/api/leases/{id}/draft`    | Stream a freshly rendered lease `.pdf`      |
 | GET    | `/api/leases/{id}/review`   | Field schema + this lease's current answers |
 | POST   | `/api/leases/{id}/answers`  | Save the review form's answers for a lease  |
+| POST   | `/api/leases/{id}/ready`    | Mark a reviewed lease ready to sign (422 if blocked) |
 | POST   | `/api/leases/{id}/signed`   | Upload signed PDF → S3, mark lease signed   |
 | GET    | `/api/settings`             | Landlord identity + standing lease policy   |
 | POST   | `/api/settings`             | Save landlord identity + standing policy    |

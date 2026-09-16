@@ -247,8 +247,8 @@ export default function PropertiesPage({ onOpenReview }: Props) {
               )}
               {leases.map((l) => {
                 const property = propertyById.get(l.property_id);
-                const tenant = tenantById.get(l.tenant_id);
-                const tenantName = tenant?.name ?? l.tenant_id;
+                const leaseTenants = l.tenant_ids.map((id) => tenantById.get(id)?.name ?? id);
+                const tenantName = leaseTenants.join(" & ") || "—";
                 return (
                   <tr key={l.lease_id}>
                     <td className="cell-primary">{property?.address ?? l.property_id}</td>

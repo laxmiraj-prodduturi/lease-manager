@@ -249,30 +249,32 @@ def build_agent(owner_id: str) -> Agent:
         lease_end: str,
         notes: str = "",
     ) -> dict:
-        """Generates a draft lease for one or more tenants at a property.
+        """Generates one draft lease naming every tenant passed in.
 
-        One lease row is created per tenant id, so roommates each get their own
-        signed-document slot. Returns the first created lease record, including a
-        draft_download_path that can be turned into a download link.
+        Co-tenants who share a home belong on a single lease together, not on
+        separate leases for the same premises. Returns the created lease
+        record, including a draft_download_path for the download link.
 
         Args:
             property_id: The property_id (from list_properties).
-            tenant_ids: List of tenant_id values (from list_tenants) to generate leases for.
-            rent: The rent amount for this specific lease. Usually the same as the
-                tenant's stored rent (from list_tenants), but may differ for a
-                renewal at a new rate.
+            tenant_ids: List of tenant_id values (from list_tenants) to name on this lease.
+                Co-tenants sharing a home go on ONE lease together - pass them all here.
+            rent: The total monthly rent for the premises under this lease - not
+                one co-tenant's share. Usually the tenant's stored rent (from
+                list_tenants), or the sum across co-tenants who each have their
+                own stored rent; may differ for a renewal at a new rate.
             lease_start: Lease start date, ISO format (YYYY-MM-DD).
             lease_end: Lease end date, ISO format (YYYY-MM-DD).
             notes: Additional provisions/free text to include on the lease.
         """
         try:
-            created = await db.create_leases(
+            created = await db.create_lease(
                 owner_id, property_id, tenant_ids, TEMPLATE_NAME, rent, lease_start, lease_end, notes
             )
         except LookupError as e:
             return {"error": str(e)}
 
-        lease = created[0]
+        lease = created
         lease["draft_download_path"] = f"/api/leases/{lease['lease_id']}/draft"
         return lease
 
@@ -387,7 +389,8 @@ def build_agent(owner_id: str) -> Agent:
 
         Args (same meaning as generate_lease):
             property_id: The property_id (from list_properties).
-            tenant_ids: List of tenant_id values (from list_tenants) to generate leases for.
+            tenant_ids: List of tenant_id values (from list_tenants) to name on this lease.
+                Co-tenants sharing a home go on ONE lease together - pass them all here.
             rent: The rent amount for this specific lease.
             lease_start: Lease start date, ISO format (YYYY-MM-DD).
             lease_end: Lease end date, ISO format (YYYY-MM-DD).

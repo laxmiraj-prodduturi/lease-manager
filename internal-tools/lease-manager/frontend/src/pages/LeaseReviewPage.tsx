@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, FieldDef, FieldSchema } from "../api/client";
+import { api, FieldDef, FieldSchema, LeaseIssue } from "../api/client";
 import { AlertIcon, ChevronLeftIcon } from "../components/icons";
 import { Field, FormState, buildFormState, denormalizeAnswers, isVisible } from "../lib/schemaForm";
 
@@ -14,13 +14,16 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
-  const [blockingIssues, setBlockingIssues] = useState<string[]>([]);
+  const [issues, setIssues] = useState<LeaseIssue[]>([]);
+  const [status, setStatus] = useState<string>("draft");
+  const [marking, setMarking] = useState(false);
 
   function loadReview() {
-    return api.getLeaseReview(leaseId).then(({ schema, answers, blocking_issues }) => {
+    return api.getLeaseReview(leaseId).then(({ schema, answers, issues, status }) => {
       setSchema(schema);
       setAnswers(buildFormState(schema.sections, answers));
-      setBlockingIssues(blocking_issues);
+      setIssues(issues);
+      setStatus(status);
     });
   }
 
@@ -45,8 +48,9 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
     setSaving("saving");
     const payload = denormalizeAnswers(answers);
     await api.saveLeaseAnswers(leaseId, payload);
-    const { blocking_issues } = await api.getLeaseReview(leaseId);
-    setBlockingIssues(blocking_issues);
+    const refreshed = await api.getLeaseReview(leaseId);
+    setIssues(refreshed.issues);
+    setStatus(refreshed.status);
     setSaving("saved");
     return payload;
   }
@@ -68,9 +72,26 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
     }
   }
 
+  async function handleMarkReady() {
+    setMarking(true);
+    setError(null);
+    try {
+      await saveAnswers();
+      const lease = await api.markLeaseReady(leaseId);
+      setStatus(lease.status);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMarking(false);
+    }
+  }
+
   if (loading) return <p className="loading-state">Loading lease review…</p>;
   if (error) return <p className="error">{error}</p>;
   if (!schema) return null;
+
+  const blocking = issues.filter((i) => i.level === "blocking");
+  const warnings = issues.filter((i) => i.level === "warning");
 
   return (
     <div>
@@ -90,21 +111,44 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
         </div>
       </div>
 
-      {blockingIssues.length > 0 && (
+      {blocking.length > 0 && (
         <div className="review-warning-banner">
           <div className="review-warning-title">
             <AlertIcon />
-            Not ready to sign — unresolved items
+            Not ready to sign — {blocking.length} item{blocking.length === 1 ? "" : "s"} must be fixed
           </div>
           <ul>
-            {blockingIssues.map((issue) => (
-              <li key={issue}>{issue}</li>
+            {blocking.map((issue) => (
+              <li key={issue.message}>{issue.message}</li>
             ))}
           </ul>
           <p className="review-warning-note">
-            The downloaded PDF will show this same warning on its first page until these are
-            resolved.
+            The downloaded PDF shows this same warning on its first page until these are resolved.
           </p>
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="review-warning-banner review-warning-banner-soft">
+          <div className="review-warning-title">
+            <AlertIcon />
+            Worth checking before signing
+          </div>
+          <ul>
+            {warnings.map((issue) => (
+              <li key={issue.message}>{issue.message}</li>
+            ))}
+          </ul>
+          <p className="review-warning-note">
+            These don't block signing — they may well be right for this deal — but a person
+            should confirm them rather than the app assuming.
+          </p>
+        </div>
+      )}
+
+      {status !== "draft" && (
+        <div className="review-ready-banner">
+          This lease is marked <strong>{status}</strong>.
         </div>
       )}
 
@@ -135,7 +179,21 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
           {saving === "saved" ? "Saved" : "Save progress"}
         </button>
         <button type="button" className="primary" onClick={handleSaveAndDownload}>
-          Save &amp; download final draft
+          Save &amp; download draft
+        </button>
+        <button
+          type="button"
+          onClick={handleMarkReady}
+          disabled={marking || blocking.length > 0 || status !== "draft"}
+          title={
+            blocking.length > 0
+              ? "Fix the blocking items above first"
+              : status !== "draft"
+                ? `Already marked ${status}`
+                : "Mark this lease ready for signature"
+          }
+        >
+          {marking ? "Checking…" : status !== "draft" ? "Marked ready" : "Mark ready to sign"}
         </button>
       </div>
     </div>

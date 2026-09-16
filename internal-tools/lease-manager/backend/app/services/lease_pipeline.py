@@ -149,15 +149,22 @@ def _format_money(amount) -> str:
     return f"{float(amount):,.2f}"
 
 
-def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict, lease: dict) -> dict:
+def build_pipeline_answers(
+    template: dict | None, property_: dict, tenants: list[dict], lease: dict
+) -> dict:
     """Maps the app's tracked property/tenant/lease data + this owner's
     standing defaults onto the pipeline's field-schema token IDs. Anything
     not set here is intentionally left for the PDF renderer to fill with a
     blank - never guessed.
 
+    `tenants` is every co-tenant on this one lease, in signing order.
+
     Raises MissingTemplateError if the owner hasn't set landlord-identity
-    fields in their standard template yet.
+    fields in their standard template yet, or ValueError if no tenant is
+    given (a lease with no tenant is not a document worth rendering).
     """
+    if not tenants:
+        raise ValueError("A lease needs at least one tenant")
     identity = {k: (template or {}).get(k) for k in ALL_IDENTITY_FIELDS}
     # Only IDENTITY_FIELDS are required; the extra landlord names are
     # optional and simply omitted when a property has a single owner.
@@ -190,14 +197,31 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
     address_parts = housing_provider_address_parts(identity)
 
     today = datetime.date.today().isoformat()
-    occupants = tenant.get("occupants") or tenant["name"]
-    pet_policy = (tenant.get("pet_policy") or "").lower()
-    pets_allowed = "no" if (not pet_policy or "no" in pet_policy) else "yes"
+    tenant = tenants[0]
+    tenant_names = format_name_list([t["name"] for t in tenants])
+
+    # Occupants default to everyone on the lease; a tenant's own occupants
+    # note (e.g. "plus one child") replaces their name when set.
+    occupant_parts = [t.get("occupants") or t["name"] for t in tenants]
+    occupants = format_name_list(occupant_parts)
+
+    # Any co-tenant with a pet makes the lease a pets-allowed lease.
+    pets_allowed = "no"
+    for t in tenants:
+        policy = (t.get("pet_policy") or "").lower()
+        if policy and "no" not in policy:
+            pets_allowed = "yes"
+            break
+
+    # Co-tenants are jointly and severally liable for one deposit, so the
+    # lease shows the total held, not one tenant's share.
+    deposit_total = sum(float(t.get("security_deposit") or 0) for t in tenants)
+    deposit_amount = deposit_total or float(lease["rent"])
 
     answers = {
         # Parties & Property
         "agreement_date": _format_date(today),
-        "tenant_names": tenant["name"],
+        "tenant_names": tenant_names,
         "housing_provider_name": housing_provider_name,
         # Entity block (C.A.R. paragraph 52A). Checking the box and naming
         # the entity go together - an entity name with the box unticked
@@ -226,7 +250,7 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
         "lease_end_ampm": "PM",
         "moveIn_payment_method": defaults["moveIn_payment_method"],
         # Security Deposit
-        "deposit_amount": _format_money(tenant.get("security_deposit") or lease["rent"]),
+        "deposit_amount": _format_money(deposit_amount),
         "deposit_held_by": defaults["deposit_held_by"],
         # Move-in costs - nothing collected yet by default, so the full rent
         # and deposit amounts are owed; the review form lets this be updated
@@ -234,7 +258,7 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
         "rent_payment_received": "0.00",
         "rent_balance_due": _format_money(lease["rent"]),
         "deposit_payment_received": "0.00",
-        "deposit_balance_due": _format_money(tenant.get("security_deposit") or lease["rent"]),
+        "deposit_balance_due": _format_money(deposit_amount),
         # Parking & Storage - standing policy, overridable per-property below.
         "parking_allowed": defaults["parking_allowed"],
         "parking_description": defaults["parking_description"],
@@ -266,6 +290,10 @@ def build_pipeline_answers(template: dict | None, property_: dict, tenant: dict,
         "tenant1_name": tenant["name"],
         "tenant1_email": tenant.get("email", ""),
         "tenant1_phone": tenant.get("phone", ""),
+        # The form has exactly two tenant signature slots; a third co-tenant
+        # needs the Additional Signature Addendum, which lease_validation
+        # flags rather than silently dropping them.
+        "tenant2_name": tenants[1]["name"] if len(tenants) > 1 else "",
         "hp1_name": _with_title(identity["landlord_trustee_1"]),
         "hp1_phone": identity["landlord_phone"],
         "hp2_name": _with_title(signer_2),

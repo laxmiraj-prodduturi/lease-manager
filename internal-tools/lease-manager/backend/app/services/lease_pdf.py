@@ -518,7 +518,7 @@ def _build_flowables(text: str, answers: dict, styles: dict) -> list:
 # ---------------------------------------------------------------------------
 
 
-def _make_canvas_class(premises_display: str, date_display: str):
+def _make_canvas_class(premises_display: str, date_display: str, tenant_slots: int = 2):
     page_w, page_h = LETTER
     margin = 0.75 * inch
 
@@ -547,7 +547,15 @@ def _make_canvas_class(premises_display: str, date_display: str):
             self.setLineWidth(0.5)
             self.line(margin, page_h - 0.62 * inch, page_w - margin, page_h - 0.62 * inch)
 
+            # Per-page initials, as on the printed form: they are how each
+            # party evidences that every page was reviewed, not just the
+            # one they signed. Without them a signer can later claim they
+            # never saw a given page.
             self.setFont(FONT, 7)
+            slot = " ____ " * max(1, tenant_slots)
+            initials = f"Tenant's Initials{slot}   /   Housing Provider's Initials{' ____ ' * 2}"
+            self.drawString(margin, 0.74 * inch, initials)
+
             footer_text = f"{FOOTER_LABEL}   |   Page {self._pageNumber} of {total}"
             self.drawCentredString(page_w / 2, 0.5 * inch, footer_text)
             self.line(margin, 0.6 * inch, page_w - margin, 0.6 * inch)
@@ -591,8 +599,10 @@ def build_pdf(
         rightMargin=0.75 * inch,
         title="Residential Lease Agreement",
     )
+    # One initials slot per tenant who actually signs this lease.
+    tenant_slots = 2 if str(answers.get("tenant2_name") or "").strip() else 1
     doc.build(
         flowables,
-        canvasmaker=_make_canvas_class(premises_address, agreement_date_display),
+        canvasmaker=_make_canvas_class(premises_address, agreement_date_display, tenant_slots),
     )
     return buffer.getvalue()

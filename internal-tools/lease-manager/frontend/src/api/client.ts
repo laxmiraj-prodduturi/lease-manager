@@ -65,9 +65,15 @@ export interface FieldSchema {
 
 export type LeaseAnswers = Record<string, unknown>;
 
+export interface LeaseIssue {
+  level: "blocking" | "warning";
+  message: string;
+}
+
 export interface Lease {
   lease_id: string;
-  tenant_id: string;
+  // Every co-tenant named on this one agreement, in signing order.
+  tenant_ids: string[];
   property_id: string;
   template_used: string;
   generated_date: string;
@@ -155,9 +161,16 @@ export const api = {
   draftDownloadUrl: (leaseId: string) => `/api/leases/${leaseId}/draft`,
 
   getLeaseReview: (leaseId: string) =>
-    request<{ schema: FieldSchema; answers: LeaseAnswers; blocking_issues: string[] }>(
-      `/leases/${leaseId}/review`
-    ),
+    request<{
+      schema: FieldSchema;
+      answers: LeaseAnswers;
+      issues: LeaseIssue[];
+      blocking_issues: string[];
+      status: string;
+    }>(`/leases/${leaseId}/review`),
+
+  markLeaseReady: (leaseId: string) =>
+    request<Lease>(`/leases/${leaseId}/ready`, { method: "POST" }),
 
   saveLeaseAnswers: (leaseId: string, answers: LeaseAnswers) =>
     request<{ status: string }>(`/leases/${leaseId}/answers`, {

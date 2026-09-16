@@ -65,7 +65,8 @@ async def init_indexes() -> None:
     await db.tenants.create_index([("owner_id", 1), ("tenant_id", 1)], unique=True)
     await db.tenants.create_index([("owner_id", 1), ("property_id", 1)])
     await db.leases.create_index([("owner_id", 1), ("lease_id", 1)], unique=True)
-    await db.leases.create_index([("owner_id", 1), ("tenant_id", 1)])
+    # Multikey index: a lease now holds every co-tenant on one agreement.
+    await db.leases.create_index([("owner_id", 1), ("tenant_ids", 1)])
     await db.leases.create_index([("owner_id", 1), ("status", 1)])
     await db.insurance_records.create_index([("owner_id", 1), ("insurance_id", 1)], unique=True)
     await db.insurance_records.create_index([("owner_id", 1), ("property_id", 1)])
@@ -242,7 +243,7 @@ async def get_lease(owner_id: str, lease_id: str) -> dict | None:
 
 async def add_lease(
     owner_id: str,
-    tenant_id: str,
+    tenant_ids: list[str],
     property_id: str,
     template_used: str,
     rent: float,
@@ -250,9 +251,14 @@ async def add_lease(
     lease_end: str,
     notes: str = "",
 ) -> dict:
+    """One lease document covering every tenant named on it. Co-tenants
+    sign a single agreement (jointly and severally liable for the whole
+    rent); issuing them separate leases for the same premises would read
+    as either duplicate rent obligations or contradictory terms.
+    """
     row = {
         "lease_id": _new_id("lease"),
-        "tenant_id": tenant_id,
+        "tenant_ids": list(tenant_ids),
         "property_id": property_id,
         "template_used": template_used,
         "generated_date": date.today().isoformat(),
@@ -268,7 +274,7 @@ async def add_lease(
     return row
 
 
-async def create_leases(
+async def create_lease(
     owner_id: str,
     property_id: str,
     tenant_ids: list[str],
@@ -277,10 +283,10 @@ async def create_leases(
     lease_start: str,
     lease_end: str,
     notes: str = "",
-) -> list[dict]:
-    """Validates the property/tenants exist for this owner, then creates one
-    lease per tenant id (so roommates each get their own signed-doc slot).
-    Raises LookupError if the property or none of the tenant_ids are found.
+) -> dict:
+    """Validates the property/tenants exist for this owner, then creates a
+    single lease naming all of them. Raises LookupError if the property or
+    none of the tenant_ids are found.
     """
     if await get_property(owner_id, property_id) is None:
         raise LookupError(f"No property found with id {property_id}")
@@ -289,12 +295,13 @@ async def create_leases(
     if not tenants:
         raise LookupError(f"No matching tenants found for ids {tenant_ids}")
 
-    return [
-        await add_lease(
-            owner_id, tenant["tenant_id"], property_id, template_used, rent, lease_start, lease_end, notes
-        )
-        for tenant in tenants
-    ]
+    # Keep the caller's order so tenant 1 on the lease is the one they
+    # listed first, rather than whatever order Mongo returned.
+    found = {t["tenant_id"] for t in tenants}
+    ordered = [tid for tid in tenant_ids if tid in found]
+    return await add_lease(
+        owner_id, ordered, property_id, template_used, rent, lease_start, lease_end, notes
+    )
 
 
 async def update_lease_signed(owner_id: str, lease_id: str, signed_doc_link: str) -> None:
@@ -339,7 +346,7 @@ async def find_draft_lease_by_tenant_name(owner_id: str, tenant_name: str) -> di
         return None
 
     candidates = await _db().leases.find(
-        {"owner_id": oid, "tenant_id": {"$in": list(tenant_ids)}, "status": "draft"}
+        {"owner_id": oid, "tenant_ids": {"$in": list(tenant_ids)}, "status": "draft"}
     ).to_list(length=None)
     if not candidates:
         return None

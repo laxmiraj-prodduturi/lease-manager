@@ -76,7 +76,8 @@ class TenantCreate(BaseModel):
 
 class Lease(BaseModel):
     lease_id: str
-    tenant_id: str
+    # Every co-tenant named on this one agreement, in signing order.
+    tenant_ids: list[str]
     property_id: str
     template_used: str
     generated_date: str

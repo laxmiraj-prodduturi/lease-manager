@@ -1703,3 +1703,19 @@ button:disabled {
     box-sizing: border-box;
   }
 }
+
+/* Advisory issues on the lease review page: worth a human's eye, but not a
+   reason to stop — visually distinct from the blocking banner above it. */
+.review-warning-banner-soft {
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: var(--warning-soft);
+}
+
+.review-ready-banner {
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.9rem;
+}
