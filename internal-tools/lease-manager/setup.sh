@@ -65,7 +65,13 @@ cd "$BACKEND"
 if [ -x ".venv/bin/python" ]; then
   ok "virtualenv exists"
 else
-  PY="$(command -v python3.12 || command -v python3.11 || command -v python3)"
+  PY="$(command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3)"
+  [ -n "$PY" ] || die "no python3 found - install Python 3.11 or newer"
+  # The agent dependencies use typing features added in 3.11, and a venv
+  # built on 3.10 fails later at pip install with a confusing error.
+  "$PY" - <<'PYCHECK' || die "found $("$PY" --version) at $PY, but Python 3.11+ is required (macOS: brew install python@3.12)"
+import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)
+PYCHECK
   "$PY" -m venv .venv || die "couldn't create a virtualenv with $PY"
   ok "created virtualenv ($("$PY" --version))"
 fi
