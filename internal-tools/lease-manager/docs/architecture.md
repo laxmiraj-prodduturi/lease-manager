@@ -1,5 +1,12 @@
 # Lease Agent Architecture
 
+> **Historical document.** This describes the original single-owner,
+> Sheets-backed design. The app is now multi-tenant, MongoDB-backed
+> (`app/services/db.py`) with S3 for documents (`app/services/storage.py`),
+> and every reference below to `sheets.py`, `gcs.py`, `lease_doc.py` or
+> `USER_ID` is a description of code that no longer exists. The chat-agent
+> and propose/confirm sections are still accurate in shape.
+
 How `lease-manager`'s chat backend wires GPT-4o into a small FastAPI service
 through Google's Agent Development Kit (ADK) — and why that arrangement is
 tool-calling within one process, not Agent-to-Agent (A2A) communication
@@ -11,7 +18,7 @@ between independently hosted agents.
 | **Framework** | FastAPI 0.141 · Python 3.12 |
 | **Agent runtime** | google-adk 2.8.0 |
 | **Model** | `openai/gpt-4o` via LiteLLM 1.99 |
-| **System of record** | Google Sheets (gspread) + GCS |
+| **System of record** | Google Sheets (gspread) + GCS — **since replaced by MongoDB + S3** |
 
 Snapshot as of the chat-interface, UI redesign, and guided-intake commits on
 `main`. If `app/services/agent.py` changes shape, this doc is the first

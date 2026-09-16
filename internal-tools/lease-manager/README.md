@@ -12,7 +12,8 @@ the way).
 
 See `docs/architecture.md` for how the chat agent, LLM tool-calling, and the
 propose/confirm write gate work in detail (note: predates the MongoDB/auth
-conversion, so treat its Sheets/`USER_ID` references as historical). See
+conversion, so treat its Sheets/`USER_ID` references as historical — the
+Sheets layer itself no longer exists). See
 `docs/field-classification.md` for how lease fields are classified across
 `field_schema.json`, the per-owner standing-policy defaults, and the
 sign-ready validation gate.
@@ -54,9 +55,10 @@ Browser (React) ──HTTP/JSON──▶ FastAPI ──▶ MongoDB (owners/prope
                                        └──▶ reportlab (renders the final lease PDF, in-process)
 ```
 
-A one-time migration script (`backend/scripts/migrate_sheets_to_mongo.py`)
-exists for loading data out of the original Sheets-based version into
-MongoDB as a new owner account — not part of the app's runtime.
+This app was originally Google Sheets-backed. That migration has run and
+both the Sheets data layer and its one-time migration script have been
+deleted — recover them from git history (`git log -- backend/app/services/sheets.py`)
+if legacy data ever needs importing again.
 
 ## First-time setup
 
@@ -121,8 +123,10 @@ that addresses an existing object re-checks that prefix against the caller,
 so a stored `s3://` reference is never treated as an authorisation token
 even though it round-trips through the client.
 
-The running app needs no Google service account and no GCP resources —
-that file is only read by the one-time Sheets migration script.
+The app needs no Google service account and no GCP resources at all. The
+only Google surface left is the optional Places API key for address
+autocomplete, plus `google-adk` — a Python library the chat agent is built
+on, which calls OpenAI through LiteLLM and no Google service.
 
 Final leases are generated as a single PDF (`app/services/lease_pdf.py`) -
 the real, full-legal-text CA residential lease package (C.A.R. Form RLMM

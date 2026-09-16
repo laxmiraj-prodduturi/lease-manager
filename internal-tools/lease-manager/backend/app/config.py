@@ -14,11 +14,6 @@ class Settings(BaseSettings):
 
     cors_origin: str = "http://127.0.0.1:5180"
 
-    # Only the one-time scripts/migrate_sheets_to_mongo.py still reads the
-    # Sheets settings below; the running app touches neither Sheets nor GCP.
-    google_service_account_file: str = "./service-account.json"
-    properties_spreadsheet_id: str = ""
-    tenants_leases_spreadsheet_id: str = ""
     openai_api_key: str = ""
 
     mongo_uri: str = "mongodb://localhost:27017"
