@@ -41,8 +41,9 @@ def _build_instruction(_ctx: ReadonlyContext) -> str:
         f"Today's date is {today.isoformat()} ({today.strftime('%A')}).\n\n"
         "You are an assistant for a landlord managing a small rental property "
         "portfolio through the lease-manager app. You can list properties, "
-        "tenants, and leases; add new properties and tenants; generate draft "
-        "leases; and kick off a signed-lease upload.\n\n"
+        "tenants, and leases; add new properties and tenants; correct an "
+        "existing tenant's details; generate draft leases; and kick off a "
+        "signed-lease upload.\n\n"
         "## General rules\n"
         "- Always resolve property_id/tenant_id via the list tools - never guess "
         "an id or invent one.\n"
@@ -55,9 +56,10 @@ def _build_instruction(_ctx: ReadonlyContext) -> str:
         "If the user already volunteered several fields in their first message, "
         "accept them and skip straight to whatever's still missing - don't "
         "re-ask for something they already gave you.\n"
-        "- add_property, add_tenant, and generate_lease create real records, so "
-        "never call them directly. Once you have every field for one, call "
-        "propose_add_property, propose_add_tenant, or propose_generate_lease "
+        "- add_property, add_tenant, update_tenant, and generate_lease change "
+        "real records, so never call them directly. Once you have every field "
+        "for one, call propose_add_property, propose_add_tenant, "
+        "propose_update_tenant, or propose_generate_lease "
         "with those exact arguments - the app shows a confirmation card with "
         "Confirm/Cancel buttons. If the next message says the user confirmed, "
         "call the real tool with the same arguments. If it says they "
@@ -105,6 +107,22 @@ def _build_instruction(_ctx: ReadonlyContext) -> str:
         "Pass the rent from step 3 straight to add_tenant/propose_add_tenant "
         "along with everything else.\n"
         "Then propose_add_tenant.\n\n"
+        "## Correcting a tenant's details\n"
+        "When the user wants to change something about a tenant already on "
+        "file - a typo in an email, a rent increase, lease dates that were "
+        "never filled in - update that tenant rather than adding a second "
+        "record for the same person. Adding a duplicate is the one mistake "
+        "that matters here: it splits their history and makes the lease name "
+        "the wrong record.\n"
+        "1. Call list_tenants to find the tenant and their tenant_id. If more "
+        "than one tenant could match the name, ask which one.\n"
+        "2. Ask only for the fields being changed. Pass just those to "
+        "propose_update_tenant - leave everything else as \"\" or -1 so it "
+        "stays as it is.\n"
+        "3. If the user asked for a lease to be generated and the tenant is "
+        "missing the rent or lease dates it needs, offer to save those onto "
+        "the tenant record with propose_update_tenant first, so the next "
+        "lease doesn't need them re-entered - then generate the lease.\n\n"
         "## Generating a lease - walk through in this order\n"
         "1. Property: if not specified, call list_properties to help them pick.\n"
         "2. Tenant(s): call list_tenants for that property and have them pick "
@@ -241,6 +259,60 @@ def build_agent(owner_id: str) -> Agent:
             },
         )
 
+    async def update_tenant(
+        tenant_id: str,
+        name: str = "",
+        email: str = "",
+        phone: str = "",
+        rent: float = -1.0,
+        lease_start: str = "",
+        lease_end: str = "",
+        occupants: str = "",
+        pet_policy: str = "",
+        security_deposit: float = -1.0,
+        move_in_charges_note: str = "",
+    ) -> dict:
+        """Corrects details on an existing tenant. Use this to fill in or fix
+        a tenant's information - never add a second tenant record for someone
+        who is already on file.
+
+        Only pass the fields being changed. Leave a text field as "" and a
+        number as -1 to leave it exactly as it is; passing "" for a field that
+        already has a value will NOT erase it.
+
+        Args:
+            tenant_id: The tenant_id (from list_tenants) of the tenant to update.
+            name: Corrected full name, or "" to leave unchanged.
+            email: Corrected email address, or "" to leave unchanged.
+            phone: Corrected phone number, or "" to leave unchanged.
+            rent: Corrected monthly rent in dollars, or -1 to leave unchanged.
+            lease_start: Corrected lease start date (YYYY-MM-DD), or "" to leave unchanged.
+            lease_end: Corrected lease end date (YYYY-MM-DD), or "" to leave unchanged.
+            occupants: Corrected household members, or "" to leave unchanged.
+            pet_policy: Corrected pet policy, or "" to leave unchanged.
+            security_deposit: Corrected deposit in dollars, or -1 to leave unchanged.
+            move_in_charges_note: Corrected move-in charges note, or "" to leave unchanged.
+        """
+        # An LLM can't send a real null through a function-call schema, so ""
+        # and -1 are the "not supplied" sentinels; they're dropped here rather
+        # than written, which is what makes a one-field correction safe.
+        fields = {
+            "name": name or None,
+            "email": email or None,
+            "phone": phone or None,
+            "rent": None if rent < 0 else rent,
+            "lease_start": lease_start or None,
+            "lease_end": lease_end or None,
+            "occupants": occupants or None,
+            "pet_policy": pet_policy or None,
+            "security_deposit": None if security_deposit < 0 else security_deposit,
+            "move_in_charges_note": move_in_charges_note or None,
+        }
+        try:
+            return await db.update_tenant(owner_id, tenant_id, fields)
+        except LookupError as e:
+            return {"error": str(e)}
+
     async def generate_lease(
         property_id: str,
         tenant_ids: list[str],
@@ -327,6 +399,57 @@ def build_agent(owner_id: str) -> Agent:
                     "security_deposit": security_deposit,
                     "move_in_charges_note": move_in_charges_note,
                 },
+            }
+        }
+
+    def propose_update_tenant(
+        tenant_id: str,
+        name: str = "",
+        email: str = "",
+        phone: str = "",
+        rent: float = -1.0,
+        lease_start: str = "",
+        lease_end: str = "",
+        occupants: str = "",
+        pet_policy: str = "",
+        security_deposit: float = -1.0,
+        move_in_charges_note: str = "",
+    ) -> dict:
+        """Proposes correcting an existing tenant's details for the user to
+        confirm - does not write anything.
+
+        Call this instead of update_tenant first, with the exact same
+        arguments you intend to submit. The app will show the user a
+        confirmation card with a Confirm/Cancel button. Only call
+        update_tenant, with these same arguments, after a later message tells
+        you the user clicked Confirm.
+
+        Args (same meaning as update_tenant): pass only the fields being
+        changed; "" and -1 mean "leave unchanged".
+        """
+        # Only the fields actually being changed go on the confirmation card -
+        # a card listing every untouched field as "—" would bury the one edit
+        # the user is being asked to approve.
+        changes = {
+            k: v
+            for k, v in {
+                "name": name,
+                "email": email,
+                "phone": phone,
+                "rent": None if rent < 0 else rent,
+                "lease_start": lease_start,
+                "lease_end": lease_end,
+                "occupants": occupants,
+                "pet_policy": pet_policy,
+                "security_deposit": None if security_deposit < 0 else security_deposit,
+                "move_in_charges_note": move_in_charges_note,
+            }.items()
+            if v not in ("", None)
+        }
+        return {
+            "pending_action": {
+                "action_type": "update_tenant",
+                "fields": {"tenant_id": tenant_id, **changes},
             }
         }
 
@@ -458,9 +581,11 @@ def build_agent(owner_id: str) -> Agent:
             lookup_address,
             propose_add_property,
             propose_add_tenant,
+            propose_update_tenant,
             propose_generate_lease,
             add_property,
             add_tenant,
+            update_tenant,
             generate_lease,
             request_signed_lease_upload,
             get_lease_draft_link,

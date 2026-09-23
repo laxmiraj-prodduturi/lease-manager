@@ -9,15 +9,15 @@ The following terms and conditions are hereby incorporated in and made a part of
 @@SEC@@2–9. REPORTING TERMS: Reporting is optional and may be requested at any time; Tenant may direct Housing Provider to stop reporting at any time (with a 6-month wait before re-electing); reports go to: [[CB:rentreporting_bureau:transunion]] TransUnion [[CB:rentreporting_bureau:equifax]] Equifax [[CB:rentreporting_bureau:experian]] Experian ☐ Other: _____________________________________________________________; opt-in/opt-out is by emailing or mailing this form to Housing Provider at _____________________________________________________________; additional copies may be requested at any time; ☐ a monthly service fee of ${{rentreporting_fee}} (not to exceed $10.00 or actual cost) applies, OR ☐ no monthly fee is required.
 
 This form was provided to Tenant with a copy of the lease/rental agreement ☐ OR by first-class mail ☐ OR by email.
-Housing Provider (Signature): _____________________________________________________________ Date: _____________________
-Housing Provider (Signature): _____________________________________________________________ Date: _____________________
-Tenant (Signature): _____________________________________________________________ Date: _____________________
-Tenant (Signature): _____________________________________________________________ Date: _____________________
+Housing Provider (Signature): @@SIGTAG:hp1_sig_opt:61@@ Date: @@SIGTAG:hp1_date_opt:21@@
+Housing Provider (Signature): @@SIGTAG:hp2_sig_opt:61@@ Date: @@SIGTAG:hp2_date_opt:21@@
+Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
+Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
 
 @@SEC@@10. OPT-IN to positive rental information reporting:
-Tenant (Signature): _____________________________________________________________ Date: _____________________
-Tenant (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
+Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
 @@SEC@@11. OPT-OUT of positive rental information reporting:
-Tenant (Signature): _____________________________________________________________ Date: _____________________
-Tenant (Signature): _____________________________________________________________ Date: _____________________
+Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
+Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
 

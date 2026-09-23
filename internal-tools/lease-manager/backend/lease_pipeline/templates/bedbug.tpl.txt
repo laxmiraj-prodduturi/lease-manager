@@ -16,8 +16,8 @@ The following terms and conditions are hereby incorporated in and made a part of
 Tenant agrees to release, indemnify, hold harmless and forever discharge Housing Provider and Housing Provider's employees, agents, successors and assigns from any claims resulting from the presence of bed bugs due to Tenant's failure to comply with this Bed Bug Disclosure.
 
 The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) @@SIGTAG:tenant1_sig:61@@ Date @@SIGTAG:tenant1_date:21@@
+Tenant (Signature) @@SIGTAG:tenant2_sig:61@@ Date @@SIGTAG:tenant2_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp1_sig:61@@ Date @@SIGTAG:hp1_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp2_sig:61@@ Date @@SIGTAG:hp2_date:21@@
 

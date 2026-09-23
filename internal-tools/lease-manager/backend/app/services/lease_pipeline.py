@@ -54,6 +54,10 @@ ADDRESS_PART_FIELDS = [
 SIGNER_FIELDS = [
     "landlord_trustee_2",
     "landlord_signer_title",
+    # Where SignWell sends the landlord's countersignature invite, and what
+    # prints in the lease's own Housing Provider e-mail box. Optional: the
+    # send-for-signature flow falls back to the account's login email.
+    "landlord_signing_email",
 ]
 
 DEFAULT_SIGNER_TITLE = "Trustee"
@@ -78,7 +82,18 @@ DEFAULT_STANDING_DEFAULTS = {
     "parking_description": "Attached garage and driveway",
     "parking_included_in_rent": "included",
     "storage_allowed": "no",
-    "utilities_tenant_pays": "Water, sewer, trash, electricity, and gas",
+    # Each utility is its own line item so a portfolio-wide policy can say
+    # "tenant pays water and trash but not gas" without anyone re-typing a
+    # sentence, and so a single property that differs can flip one box on
+    # its lease instead of rewriting the whole clause.
+    "utilities_water": True,
+    "utilities_sewer": True,
+    "utilities_trash": True,
+    "utilities_electricity": True,
+    "utilities_gas": True,
+    # Free text for anything not on the list above (e.g. internet, propane
+    # delivery). Blank by default - the five boxes cover most properties.
+    "utilities_tenant_pays": "",
     "smoking_allowed": "no",
     "num_keys_premises": "2",
     "num_remotes": "2",
@@ -264,8 +279,13 @@ def build_pipeline_answers(
         "parking_description": defaults["parking_description"],
         "parking_included_in_rent": defaults["parking_included_in_rent"],
         "storage_allowed": defaults["storage_allowed"],
-        # Utilities - falls back to this standing policy only when the
-        # property's own record doesn't specify a split.
+        # Utilities - one box per utility, from portfolio-wide policy, each
+        # overridable on this lease's review form.
+        "utilities_water": defaults["utilities_water"],
+        "utilities_sewer": defaults["utilities_sewer"],
+        "utilities_trash": defaults["utilities_trash"],
+        "utilities_electricity": defaults["utilities_electricity"],
+        "utilities_gas": defaults["utilities_gas"],
         "utilities_tenant_pays": defaults["utilities_tenant_pays"],
         # Pets & Smoking
         "pets_allowed": pets_allowed,
@@ -296,6 +316,7 @@ def build_pipeline_answers(
         "tenant2_name": tenants[1]["name"] if len(tenants) > 1 else "",
         "hp1_name": _with_title(identity["landlord_trustee_1"]),
         "hp1_phone": identity["landlord_phone"],
+        "hp1_email": identity.get("landlord_signing_email") or "",
         "hp2_name": _with_title(signer_2),
         # Paragraph 52A's authorized-signer line belongs to the *entity*
         # block, so it stays blank for an individually-owned property
@@ -327,6 +348,10 @@ def build_pipeline_answers(
     if property_.get("parking_arrangement"):
         answers["parking_description"] = property_["parking_arrangement"]
 
+    # A property's own utilities note is free text ("tenant pays all except
+    # water") that can't be resolved into the five boxes, so it prints in
+    # the additional-charges slot where it stays visible and editable on the
+    # review form, rather than being dropped.
     if property_.get("utilities_split"):
         answers["utilities_tenant_pays"] = property_["utilities_split"]
 

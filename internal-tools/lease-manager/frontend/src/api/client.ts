@@ -35,6 +35,18 @@ export interface Tenant {
   move_in_charges_note: string;
 }
 
+export interface InsuranceRecord {
+  insurance_id: string;
+  property_id: string;
+  provider: string;
+  policy_number: string;
+  coverage_amount: number;
+  effective_date: string;
+  expiration_date: string;
+  storage_uri: string;
+  uploaded_date: string;
+}
+
 export type FieldType = "text" | "date" | "currency" | "number" | "choice" | "checkbox";
 
 export interface FieldOption {
@@ -70,6 +82,15 @@ export interface LeaseIssue {
   message: string;
 }
 
+export interface SignatureRecipient {
+  name: string;
+  email: string;
+  // SignWell's own recipient status ("sent", "viewed", "signed", ...),
+  // passed through verbatim for display.
+  status: string;
+  signing_order: number;
+}
+
 export interface Lease {
   lease_id: string;
   // Every co-tenant named on this one agreement, in signing order.
@@ -78,7 +99,10 @@ export interface Lease {
   template_used: string;
   generated_date: string;
   signed_doc_link: string;
-  status: "draft" | "final" | "signed";
+  status: "draft" | "final" | "out_for_signature" | "signed";
+  signwell_document_id: string;
+  signature_recipients: SignatureRecipient[];
+  signature_sent_at: string;
   rent: number;
   lease_start: string;
   lease_end: string;
@@ -137,6 +161,13 @@ export const api = {
   addProperty: (property: Omit<Property, "property_id" | "current_tenants" | "address" | "rent">) =>
     request<Property>("/properties", { method: "POST", body: JSON.stringify(property) }),
 
+  // One property, so the detail page works on a fresh load rather than
+  // depending on the list page having been visited first.
+  getProperty: (propertyId: string) => request<Property>(`/properties/${propertyId}`),
+
+  getPropertyInsurance: (propertyId: string) =>
+    request<InsuranceRecord[]>(`/properties/${propertyId}/insurance`),
+
   getSettings: () => request<SettingsResponse>("/settings"),
 
   saveSettings: (answers: LeaseAnswers) =>
@@ -147,6 +178,14 @@ export const api = {
 
   addTenant: (tenant: Omit<Tenant, "tenant_id" | "status">) =>
     request<Tenant>("/tenants", { method: "POST", body: JSON.stringify(tenant) }),
+
+  // Partial by design: send only the fields being changed. Anything omitted
+  // keeps its current value rather than being blanked.
+  updateTenant: (tenantId: string, updates: Partial<Omit<Tenant, "tenant_id">>) =>
+    request<Tenant>(`/tenants/${tenantId}`, {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    }),
 
   getLeases: () => request<Lease[]>("/leases"),
 
@@ -171,6 +210,14 @@ export const api = {
 
   markLeaseReady: (leaseId: string) =>
     request<Lease>(`/leases/${leaseId}/ready`, { method: "POST" }),
+
+  sendForSignature: (leaseId: string) =>
+    request<Lease>(`/leases/${leaseId}/send-for-signature`, { method: "POST" }),
+
+  // There's no SignWell webhook, so signatures only land in the app when
+  // something asks. Returns the whole lease list, already refreshed.
+  refreshSignatures: () =>
+    request<Lease[]>("/leases/signatures/refresh", { method: "POST" }),
 
   saveLeaseAnswers: (leaseId: string, answers: LeaseAnswers) =>
     request<{ status: string }>(`/leases/${leaseId}/answers`, {

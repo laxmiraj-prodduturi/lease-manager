@@ -20,8 +20,8 @@ The following terms and conditions are hereby incorporated and made part of the 
 *Other exemptions and local rent cap/just cause ordinances may apply. Housing Provider is strongly advised to seek counsel from a qualified California real estate attorney before serving any notice.
 
 The undersigned acknowledge a copy of this document and agree that the terms specified are made a part of the lease or rental agreement specified above.
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) @@SIGTAG:tenant1_sig:61@@ Date @@SIGTAG:tenant1_date:21@@
+Tenant (Signature) @@SIGTAG:tenant2_sig:61@@ Date @@SIGTAG:tenant2_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp1_sig:61@@ Date @@SIGTAG:hp1_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp2_sig:61@@ Date @@SIGTAG:hp2_date:21@@
 

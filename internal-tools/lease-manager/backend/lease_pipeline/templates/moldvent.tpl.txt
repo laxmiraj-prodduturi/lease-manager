@@ -28,8 +28,8 @@ C. Comply with applicable state and local building, health, and safety codes rel
 @@SEC@@7. NO WARRANTY: This Addendum is not a warranty or guarantee that the Premises is or will remain free of moisture or mold. Housing Provider and Tenant acknowledge that mold can develop rapidly under certain conditions, and that timely reporting and reasonable maintenance by both parties are essential to minimizing mold-related issues.
 
 The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) @@SIGTAG:tenant1_sig:61@@ Date @@SIGTAG:tenant1_date:21@@
+Tenant (Signature) @@SIGTAG:tenant2_sig:61@@ Date @@SIGTAG:tenant2_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp1_sig:61@@ Date @@SIGTAG:hp1_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp2_sig:61@@ Date @@SIGTAG:hp2_date:21@@
 

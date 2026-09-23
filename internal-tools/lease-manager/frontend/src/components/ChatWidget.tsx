@@ -31,11 +31,23 @@ function leaseIdFromDraftPath(path: string): string | null {
   return m ? m[1] : null;
 }
 
-interface ChatWidgetProps {
-  onOpenReview: (leaseId: string) => void;
+// A message another page wants the assistant to pick up (e.g. the Properties
+// table asking it to collect a tenant's missing lease dates). The nonce makes
+// two identical requests distinct, so clicking the same button twice opens
+// the chat twice instead of being swallowed as "no state change".
+export interface ChatPrompt {
+  text: string;
+  nonce: number;
 }
 
-export default function ChatWidget({ onOpenReview }: ChatWidgetProps) {
+interface ChatWidgetProps {
+  onOpenReview: (leaseId: string) => void;
+  // Set when another page wants the assistant to take something over - the
+  // panel opens and the message is sent as if the owner had typed it.
+  prompt?: ChatPrompt | null;
+}
+
+export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [sessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<Message[]>([]);
@@ -45,6 +57,9 @@ export default function ChatWidget({ onOpenReview }: ChatWidgetProps) {
   const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
   const [resolvedPendingIndices, setResolvedPendingIndices] = useState<Set<number>>(new Set());
   const messagesRef = useRef<HTMLDivElement>(null);
+  // Nonce of the last prompt acted on, so a re-render (or a message arriving
+  // from the agent) can't replay the same request.
+  const handledPromptNonce = useRef<number | null>(null);
 
   useEffect(() => {
     const el = messagesRef.current;
@@ -80,6 +95,16 @@ export default function ChatWidget({ onOpenReview }: ChatWidgetProps) {
       setSending(false);
     }
   }
+
+  useEffect(() => {
+    if (!prompt || handledPromptNonce.current === prompt.nonce) return;
+    setOpen(true);
+    // sendMessage is a no-op while a reply is in flight, so wait for that to
+    // land and re-run rather than marking this prompt handled and losing it.
+    if (sending) return;
+    handledPromptNonce.current = prompt.nonce;
+    void sendMessage(prompt.text);
+  }, [prompt, sending]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

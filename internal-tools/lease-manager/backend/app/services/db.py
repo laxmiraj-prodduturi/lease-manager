@@ -21,6 +21,7 @@ from datetime import date, datetime, timezone
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import ReturnDocument
 
 from app.config import settings
 
@@ -122,31 +123,59 @@ async def upsert_standard_template(owner_id: str, fields: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
-async def list_properties(owner_id: str) -> list[dict]:
-    oid = _oid(owner_id)
-    properties = await _db().properties.find({"owner_id": oid}).to_list(length=None)
-    tenants = await _db().tenants.find({"owner_id": oid}).to_list(length=None)
+async def _property_stats(owner_id: str) -> tuple[dict[str, list[str]], dict[str, float]]:
+    """(active tenant names, summed active rent) per property_id.
 
-    tenants_by_property: dict[str, list[str]] = {}
-    rent_by_property: dict[str, float] = {}
+    Property.rent and Property.current_tenants aren't stored - rent is a per
+    tenant field now - so they're derived here, in one place, for both the
+    list and single-property reads.
+    """
+    tenants = await _db().tenants.find({"owner_id": _oid(owner_id)}).to_list(length=None)
+    names: dict[str, list[str]] = {}
+    rent: dict[str, float] = {}
     for t in tenants:
         if t.get("status") == "active":
-            tenants_by_property.setdefault(t["property_id"], []).append(t["name"])
-            rent_by_property[t["property_id"]] = rent_by_property.get(t["property_id"], 0) + t.get("rent", 0)
+            names.setdefault(t["property_id"], []).append(t["name"])
+            rent[t["property_id"]] = rent.get(t["property_id"], 0) + t.get("rent", 0)
+    return names, rent
 
+
+async def list_properties(owner_id: str) -> list[dict]:
+    properties = await _db().properties.find({"owner_id": _oid(owner_id)}).to_list(length=None)
+    names, rent = await _property_stats(owner_id)
     return [
         {
             **_strip(p),
-            "current_tenants": tenants_by_property.get(p["property_id"], []),
-            "rent": rent_by_property.get(p["property_id"], 0),
+            "current_tenants": names.get(p["property_id"], []),
+            "rent": rent.get(p["property_id"], 0),
         }
         for p in properties
     ]
 
 
 async def get_property(owner_id: str, property_id: str) -> dict | None:
+    """The stored property document only. Callers that need the derived
+    rent/current_tenants (i.e. anything serialising a Property response)
+    want get_property_detail instead; this stays raw because most callers
+    use it purely as an ownership/existence check.
+    """
     doc = await _db().properties.find_one({"owner_id": _oid(owner_id), "property_id": property_id})
     return _strip(doc)
+
+
+async def get_property_detail(owner_id: str, property_id: str) -> dict | None:
+    """One property with the same derived fields list_properties adds, so a
+    single-property read serialises identically to a row from the list.
+    """
+    doc = await get_property(owner_id, property_id)
+    if doc is None:
+        return None
+    names, rent = await _property_stats(owner_id)
+    return {
+        **doc,
+        "current_tenants": names.get(property_id, []),
+        "rent": rent.get(property_id, 0),
+    }
 
 
 def format_address(street: str, city: str, state: str, postal_code: str) -> str:
@@ -204,6 +233,62 @@ async def get_tenants_by_ids(owner_id: str, tenant_ids: list[str]) -> list[dict]
         {"owner_id": _oid(owner_id), "tenant_id": {"$in": tenant_ids}}
     ).to_list(length=None)
     return [_strip(d) for d in docs]
+
+
+async def get_tenant(owner_id: str, tenant_id: str) -> dict | None:
+    return _strip(await _db().tenants.find_one({"owner_id": _oid(owner_id), "tenant_id": tenant_id}))
+
+
+# Everything about a tenant that can legitimately be corrected later.
+# tenant_id and owner_id are deliberately absent: they're identity, not data,
+# and letting either be edited would silently move a tenant between owners.
+TENANT_EDITABLE_FIELDS = (
+    "name",
+    "email",
+    "phone",
+    "property_id",
+    "rent",
+    "lease_start",
+    "lease_end",
+    "status",
+    "occupants",
+    "pet_policy",
+    "security_deposit",
+    "move_in_charges_note",
+)
+
+
+async def update_tenant(owner_id: str, tenant_id: str, fields: dict) -> dict:
+    """Applies a partial update to one tenant and returns the updated record.
+
+    Only TENANT_EDITABLE_FIELDS are written, so a stray key can't add junk to
+    the document or overwrite the ids that scope it. A key whose value is None
+    is treated as "not supplied" and left alone - that's what makes this safe
+    to call from a form or an agent that only knows about one or two fields.
+
+    Raises LookupError if the tenant doesn't exist for this owner, and
+    ValueError if the update names a property this owner doesn't have -
+    reparenting a tenant onto someone else's property would otherwise be a
+    silent cross-owner leak.
+    """
+    updates = {k: v for k, v in fields.items() if k in TENANT_EDITABLE_FIELDS and v is not None}
+    if not updates:
+        existing = await get_tenant(owner_id, tenant_id)
+        if existing is None:
+            raise LookupError(f"No tenant found with id {tenant_id}")
+        return existing
+
+    if "property_id" in updates and await get_property(owner_id, updates["property_id"]) is None:
+        raise ValueError(f"No property found with id {updates['property_id']}")
+
+    doc = await _db().tenants.find_one_and_update(
+        {"owner_id": _oid(owner_id), "tenant_id": tenant_id},
+        {"$set": updates},
+        return_document=ReturnDocument.AFTER,
+    )
+    if doc is None:
+        raise LookupError(f"No tenant found with id {tenant_id}")
+    return _strip(doc)
 
 
 async def add_tenant(owner_id: str, tenant: dict) -> dict:
@@ -311,6 +396,54 @@ async def update_lease_signed(owner_id: str, lease_id: str, signed_doc_link: str
     )
     if result.matched_count == 0:
         raise ValueError(f"Lease {lease_id} not found")
+
+
+async def update_lease_sent_for_signature(
+    owner_id: str, lease_id: str, document_id: str, recipients: list[dict], sent_at: str
+) -> None:
+    """Records the SignWell document a lease was sent to, and moves it to
+    out_for_signature. The document id is what every later status poll and
+    the completed-PDF fetch hang off, so it's written in the same update as
+    the status - a lease can never be out_for_signature without one.
+    """
+    result = await _db().leases.update_one(
+        {"owner_id": _oid(owner_id), "lease_id": lease_id},
+        {
+            "$set": {
+                "signwell_document_id": document_id,
+                "signature_recipients": recipients,
+                "signature_sent_at": sent_at,
+                "status": "out_for_signature",
+            }
+        },
+    )
+    if result.matched_count == 0:
+        raise ValueError(f"Lease {lease_id} not found")
+
+
+async def update_lease_signature_progress(
+    owner_id: str, lease_id: str, recipients: list[dict]
+) -> None:
+    """Mirrors per-recipient signing progress from a status poll. Display
+    only - it deliberately doesn't touch `status`, since promoting a lease
+    to signed also requires the completed PDF to be safely stored first.
+    """
+    result = await _db().leases.update_one(
+        {"owner_id": _oid(owner_id), "lease_id": lease_id},
+        {"$set": {"signature_recipients": recipients}},
+    )
+    if result.matched_count == 0:
+        raise ValueError(f"Lease {lease_id} not found")
+
+
+async def list_leases_awaiting_signature(owner_id: str) -> list[dict]:
+    """Every lease of this owner's currently out for signature - the set a
+    status refresh has to poll.
+    """
+    cursor = _db().leases.find(
+        {"owner_id": _oid(owner_id), "status": "out_for_signature"}
+    )
+    return [_strip(doc) for doc in await cursor.to_list(length=None)]
 
 
 async def update_lease_status(owner_id: str, lease_id: str, status: str) -> None:

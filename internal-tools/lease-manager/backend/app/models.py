@@ -1,8 +1,12 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
-LeaseStatus = Literal["draft", "final", "signed"]
+# "out_for_signature" sits between final and signed: the lease has been sent
+# to SignWell and is waiting on recipients. It's a distinct state because
+# "final" means ready to send and "signed" means a fully executed PDF is on
+# file - neither describes a lease that's mid-signature.
+LeaseStatus = Literal["draft", "final", "out_for_signature", "signed"]
 TenantStatus = Literal["active", "past", "pending"]
 DocumentType = Literal["insurance", "signed_lease", "other"]
 
@@ -74,6 +78,26 @@ class TenantCreate(BaseModel):
     move_in_charges_note: str = ""
 
 
+class TenantUpdate(BaseModel):
+    """A partial tenant edit. Every field is optional and None means "leave
+    as it is", so a caller that only knows the lease dates can send just
+    those without blanking the rest of the record.
+    """
+
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    property_id: Optional[str] = None
+    rent: Optional[float] = None
+    lease_start: Optional[str] = None
+    lease_end: Optional[str] = None
+    status: Optional[TenantStatus] = None
+    occupants: Optional[str] = None
+    pet_policy: Optional[str] = None
+    security_deposit: Optional[float] = None
+    move_in_charges_note: Optional[str] = None
+
+
 class Lease(BaseModel):
     lease_id: str
     # Every co-tenant named on this one agreement, in signing order.
@@ -87,6 +111,36 @@ class Lease(BaseModel):
     lease_start: str = ""
     lease_end: str = ""
     notes: str = ""
+    # SignWell's document id, set when the lease is sent for signature. Kept
+    # so status can be re-polled and the completed PDF fetched later.
+    signwell_document_id: str = ""
+    # Per-recipient progress, mirrored from SignWell on each refresh purely
+    # so the UI can say who has signed and who is still outstanding.
+    signature_recipients: list["SignatureRecipient"] = []
+    signature_sent_at: str = ""
+
+
+class SignatureRecipient(BaseModel):
+    name: str = ""
+    email: str = ""
+    # SignWell's own recipient status string (e.g. "sent", "viewed",
+    # "signed"), passed through rather than re-mapped - it's display-only.
+    status: str = ""
+    signing_order: int = 0
+
+    # SignWell sends null for a recipient it hasn't acted on yet, and leases
+    # sent before that was handled have nulls stored on them. Coerce on read
+    # so an existing lease still serialises instead of 500ing the whole
+    # lease list - one bad row shouldn't hide every lease.
+    @field_validator("name", "email", "status", mode="before")
+    @classmethod
+    def _blank_if_none(cls, v):
+        return "" if v is None else v
+
+    @field_validator("signing_order", mode="before")
+    @classmethod
+    def _zero_if_none(cls, v):
+        return 0 if v is None else v
 
 
 class LeaseGenerateRequest(BaseModel):

@@ -1,7 +1,9 @@
 @@TITLE@@RESIDENTIAL LEASE OR MONTH-TO-MONTH RENTAL AGREEMENT
 
-@@FIELD@@Date: {{agreement_date}}, {{tenant_names}} ("Tenant")
-@@FIELD@@and {{housing_provider_name}} ("Rental Property Owner" ("RPO"), Authorized Broker or Agent, or Property Manager ("Housing Provider")), agree as follows ("Agreement"):
+@@FIELD@@Date: {{agreement_date}}
+@@FIELD@@Tenant: {{tenant_names}} ("Tenant")
+@@FIELD@@Housing Provider: {{housing_provider_name}} ("Rental Property Owner" ("RPO"), Authorized Broker or Agent, or Property Manager ("Housing Provider"))
+@@FIELD@@Tenant and Housing Provider agree as follows ("Agreement"):
 
 @@SEC@@1. PROPERTY:
 A. Housing Provider rents to Tenant and Tenant rents from Housing Provider, the real property and improvements described as: {{premises_address}} ("Premises").
@@ -48,7 +50,7 @@ B. Housing Provider and Tenant agree that, given the facts existing at the time 
 [[CB:storage_allowed:yes]] A. Storage is permitted as follows: {{storage_description}}. The right to separate storage space [[CB:storage_included_in_rent:included]] is [[CB:storage_included_in_rent:extra]] is not included in the Rent. If not included, storage space fee shall be an additional ${{storage_fee}} per month. Tenant shall store only personal property Tenant owns and shall not store improperly packaged food or perishable goods, flammable materials, explosives, hazardous waste, or illegal substances.
 [[CB:storage_allowed:no]] B. Except for Tenant's personal property contained entirely within the Premises, storage is not permitted on the Premises.
 
-@@SEC@@9. UTILITIES: Tenant agrees to pay for all utilities and services, and the following charges: {{utilities_tenant_pays}}, except {{utilities_provider_pays}}, which shall be paid for by Housing Provider, or as agreed on a separate addendum. If utilities are not separately metered, Tenant shall pay Tenant's proportional share as reasonably determined by Housing Provider. If separately metered, Tenant shall place utilities in Tenant's name as of the Commencement Date.
+@@SEC@@9. UTILITIES: Tenant agrees to pay for the utilities and services checked here: [[CB:utilities_water:yes]] Water  [[CB:utilities_sewer:yes]] Sewer  [[CB:utilities_trash:yes]] Trash/garbage  [[CB:utilities_electricity:yes]] Electricity  [[CB:utilities_gas:yes]] Gas, together with the following additional charges: {{utilities_tenant_pays}}. Any utility or service not checked above shall be paid for by Housing Provider, as shall {{utilities_provider_pays}}, or as agreed on a separate addendum. If utilities are not separately metered, Tenant shall pay Tenant's proportional share as reasonably determined by Housing Provider. If separately metered, Tenant shall place utilities in Tenant's name as of the Commencement Date.
 [[CB:water_submeter:yes]] A. Water Submeters: Water use is measured by a submeter and Tenant will be separately billed based on the submeter.
 [[CB:no_separate_gas:yes]] B. Gas Meter: The Premises does not have a separate gas meter.
 [[CB:no_separate_electric:yes]] C. Electric Meter: The Premises does not have a separate electrical meter.
@@ -213,13 +215,13 @@ A. ☐ ENTITY TENANT:
 (3) Contractual Identity of Tenant: _____________________________________________________________.
 (4) Legally Authorized Signer(s): _____________________________________________________________, _____________________________________________________________.
 B. TENANT SIGNATURE(S):
-(Signature) By _____________________________________________________________ Date: _____________________
+(Signature) By @@SIGTAG:tenant1_sig:65@@ Date: @@SIGTAG:tenant1_date:21@@
 Printed name of Tenant: {{tenant1_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address {{tenant1_address}} City _____________________ State _______ Zip _____________________
 Telephone {{tenant1_phone}} Text _____________________ E-mail {{tenant1_email}}
 
-(Signature) By _____________________________________________________________ Date: _____________________
+(Signature) By @@SIGTAG:tenant2_sig:65@@ Date: @@SIGTAG:tenant2_date:21@@
 Printed name of Tenant: {{tenant2_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address _____________________________________ City _____________________ State _______ Zip _____________________
@@ -239,13 +241,13 @@ A. [[CB:is_entity_provider:yes]] ENTITY HOUSING PROVIDER:
 (3) Contractual Identity of Housing Provider: _____________________________________________________________.
 (4) Legally Authorized Signer(s): {{hp_signer_1}}, {{hp_signer_2}}.
 B. HOUSING PROVIDER SIGNATURE(S):
-(Signature) By _____________________________________________________________ Date: _____________________
+(Signature) By @@SIGTAG:hp1_sig:65@@ Date: @@SIGTAG:hp1_date:21@@
 Printed name of Housing Provider: {{hp1_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address {{hp_address_street}} City {{hp_address_city}} State {{hp_address_state}} Zip {{hp_address_zip}}
 Telephone {{hp1_phone}} Text _____________________ E-mail {{hp1_email}}
 
-(Signature) By _____________________________________________________________ Date: _____________________
+(Signature) By @@SIGTAG:hp2_sig:65@@ Date: @@SIGTAG:hp2_date:21@@
 Printed name of Housing Provider: {{hp2_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address _____________________________________ City _____________________ State _______ Zip _____________________

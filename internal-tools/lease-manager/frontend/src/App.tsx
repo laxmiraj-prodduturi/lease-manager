@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { api, OwnerProfile } from "./api/client";
 import PropertiesPage from "./pages/PropertiesPage";
+import PropertyDetailPage from "./pages/PropertyDetailPage";
 import LeaseReviewPage from "./pages/LeaseReviewPage";
 import SettingsPage from "./pages/SettingsPage";
 import AddPropertyPage from "./pages/AddPropertyPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
-import ChatWidget from "./components/ChatWidget";
+import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
 
 type Page =
   | { name: "properties" }
+  | { name: "property"; propertyId: string }
   | { name: "lease-review"; leaseId: string }
   | { name: "settings" }
   | { name: "add-property" };
@@ -20,12 +22,15 @@ export default function App() {
   const [authScreen, setAuthScreen] = useState<AuthScreen>("login");
   const [page, setPage] = useState<Page>({ name: "properties" });
   const [propertiesKey, setPropertiesKey] = useState(0);
+  const [chatPrompt, setChatPrompt] = useState<ChatPrompt | null>(null);
 
   useEffect(() => {
     api.me().then(setOwner).catch(() => setOwner(null));
   }, []);
 
   const openReview = (leaseId: string) => setPage({ name: "lease-review", leaseId });
+  const requestChat = (text: string) => setChatPrompt({ text, nonce: Date.now() });
+  const openProperty = (propertyId: string) => setPage({ name: "property", propertyId });
   const goToProperties = () => setPage({ name: "properties" });
 
   async function handleLogout() {
@@ -93,14 +98,29 @@ export default function App() {
         </span>
       </nav>
       <main className="content">
-        {page.name === "properties" && <PropertiesPage key={propertiesKey} onOpenReview={openReview} />}
+        {page.name === "properties" && (
+          <PropertiesPage
+            key={propertiesKey}
+            onOpenReview={openReview}
+            onRequestChat={requestChat}
+            onOpenProperty={openProperty}
+          />
+        )}
+        {page.name === "property" && (
+          <PropertyDetailPage
+            propertyId={page.propertyId}
+            onBack={goToProperties}
+            onOpenReview={openReview}
+            onRequestChat={requestChat}
+          />
+        )}
         {page.name === "lease-review" && <LeaseReviewPage leaseId={page.leaseId} onDone={goToProperties} />}
         {page.name === "settings" && <SettingsPage />}
         {page.name === "add-property" && (
           <AddPropertyPage onAdded={handlePropertyAdded} onCancel={goToProperties} />
         )}
       </main>
-      <ChatWidget onOpenReview={openReview} />
+      <ChatWidget onOpenReview={openReview} prompt={chatPrompt} />
     </div>
   );
 }

@@ -11,8 +11,8 @@ The following terms and conditions are hereby incorporated in and made a part of
 4. Owner is not required to provide additional flood hazard information beyond this disclosure.
 
 The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Tenant (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
-Housing Provider (Signature) _____________________________________________________________ Date _____________________
+Tenant (Signature) @@SIGTAG:tenant1_sig:61@@ Date @@SIGTAG:tenant1_date:21@@
+Tenant (Signature) @@SIGTAG:tenant2_sig:61@@ Date @@SIGTAG:tenant2_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp1_sig:61@@ Date @@SIGTAG:hp1_date:21@@
+Housing Provider (Signature) @@SIGTAG:hp2_sig:61@@ Date @@SIGTAG:hp2_date:21@@
 

@@ -50,6 +50,7 @@ IDENTITY_LABELS = {
     "landlord_trustee_1": "Signer's printed name (e.g. a trustee or the owner)",
     "landlord_trustee_2": "Second signer's printed name, if two people sign",
     "landlord_signer_title": "Signer's title as it prints next to their name (default: Trustee)",
+    "landlord_signing_email": "Landlord email for signature requests (defaults to your login email)",
     "landlord_address_street": "Signature-block street address (defaults to the mailing address above)",
     "landlord_address_city": "Signature-block city",
     "landlord_address_state": "Signature-block state",

@@ -78,7 +78,12 @@
       "id": "utilities",
       "title": "Utilities",
       "fields": [
-        {"id": "utilities_tenant_pays", "q": "Which utilities/services does the Tenant pay for?", "type": "text"},
+        {"id": "utilities_water", "q": "Does the Tenant pay for water?", "type": "checkbox"},
+        {"id": "utilities_sewer", "q": "Does the Tenant pay for sewer?", "type": "checkbox"},
+        {"id": "utilities_trash", "q": "Does the Tenant pay for trash/garbage collection?", "type": "checkbox"},
+        {"id": "utilities_electricity", "q": "Does the Tenant pay for electricity?", "type": "checkbox"},
+        {"id": "utilities_gas", "q": "Does the Tenant pay for gas?", "type": "checkbox"},
+        {"id": "utilities_tenant_pays", "q": "Any other utilities or services the Tenant pays for, beyond those checked above?", "type": "text", "optional": true},
         {"id": "utilities_provider_pays", "q": "Which utilities (if any) does the Housing Provider pay for instead?", "type": "text", "optional": true},
         {"id": "water_submeter", "q": "Is water measured by a submeter (Tenant billed based on submeter)?", "type": "checkbox"},
         {"id": "no_separate_gas", "q": "Does the property lack a separate gas meter?", "type": "checkbox"},

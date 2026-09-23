@@ -75,6 +75,12 @@ BOLD_FIELDS = {
 }
 BOLD_START = "\x03"
 BOLD_END = "\x04"
+# Wraps a SignWell text tag so _line_to_markup can render it in white. The
+# tag has to be physically present in the PDF for SignWell to find it, and
+# SignWell does not strip tags from the document, so the only way to get a
+# clean-looking lease is to make the text invisible against the page.
+WHITE_START = "\x05"
+WHITE_END = "\x06"
 # A field with a genuine {{token}} in the template but no answer renders
 # this visible flag instead of a silent blank line - so an unresolved fact
 # reads as "needs attention" rather than looking like an intentionally
@@ -103,6 +109,14 @@ def _register_fonts() -> None:
 
 _CB_RE = re.compile(r"\[\[CB:([\w-]+):([\w-]+)\]\]")
 _FIELD_RE = re.compile(r"\{\{([\w-]+)\}\}")
+# Signature-field anchors baked into the template at each place a party
+# actually signs, as @@SIGTAG:<slot>:<blank_width>@@. The slot holds one of
+# two things and never both: the plain underline an ordinary draft prints,
+# or an invisible SignWell text tag when the lease is going out for
+# signature. Swapping rather than appending is what keeps the signing copy
+# from reflowing - a tag is far wider than it looks, and a signature line
+# with both would wrap onto two lines.
+_SIGTAG_RE = re.compile(r"@@SIGTAG:(\w+):(\d+)@@")
 
 
 SILENT_BLANK = "_" * 20
@@ -178,11 +192,20 @@ def _is_checked(answers: dict, field_id: str, value: str) -> bool:
     return str(ans) == str(value)
 
 
-def _fill_template(text: str, answers: dict) -> str:
+def _fill_template(text: str, answers: dict, signing_tags: dict[str, str] | None = None) -> str:
     def cb_sub(m: re.Match) -> str:
         return "☑" if _is_checked(answers, m.group(1), m.group(2)) else "☐"
 
     out = _CB_RE.sub(cb_sub, text)
+
+    def sigtag_sub(m: re.Match) -> str:
+        slot, blank_width = m.group(1), int(m.group(2))
+        tag = (signing_tags or {}).get(slot)
+        if not tag:
+            return "_" * blank_width
+        return f"{WHITE_START}{tag}{WHITE_END}"
+
+    out = _SIGTAG_RE.sub(sigtag_sub, out)
 
     def field_sub(m: re.Match) -> str:
         field_id = m.group(1)
@@ -195,9 +218,11 @@ def _fill_template(text: str, answers: dict) -> str:
     return _FIELD_RE.sub(field_sub, out)
 
 
-def fill_all_templates(answers: dict) -> dict[str, str]:
+def fill_all_templates(answers: dict, signing_tags: dict[str, str] | None = None) -> dict[str, str]:
     return {
-        name: _fill_template((TEMPLATES_DIR / name).read_text(encoding="utf-8"), answers)
+        name: _fill_template(
+            (TEMPLATES_DIR / name).read_text(encoding="utf-8"), answers, signing_tags
+        )
         for name in TEMPLATE_FILES
     }
 
@@ -216,7 +241,7 @@ def _patch_additional_provisions(main_txt: str, notes: str) -> str:
 # isInstructionLine / runsFromLine
 # ---------------------------------------------------------------------------
 
-_RUN_SPLIT_RE = re.compile(r"(_{3,}|☐|☑|\x03[^\x04]*\x04)")
+_RUN_SPLIT_RE = re.compile(r"(_{3,}|☐|☑|\x03[^\x04]*\x04|\x05[^\x06]*\x06)")
 _INSTRUCTION_RE = re.compile(r"^\(.*(check|If checked).*\)\s*:?\s*$", re.IGNORECASE)
 
 _INDENT_PT = {
@@ -243,6 +268,10 @@ def _line_to_markup(line: str) -> str:
             out.append(part)
         elif part.startswith(BOLD_START) and part.endswith(BOLD_END):
             out.append(f"<b>{_xml_escape(part[1:-1])}</b>")
+        elif part.startswith(WHITE_START) and part.endswith(WHITE_END):
+            # White-on-white: present in the text layer for SignWell to
+            # find, invisible to anyone reading or printing the lease.
+            out.append(f'<font color="#FFFFFF">{_xml_escape(part[1:-1])}</font>')
         else:
             out.append(_xml_escape(part))
     return "".join(out)
@@ -518,7 +547,41 @@ def _build_flowables(text: str, answers: dict, styles: dict) -> list:
 # ---------------------------------------------------------------------------
 
 
-def _make_canvas_class(premises_display: str, date_display: str, tenant_slots: int = 2):
+def _initials_segments(
+    tenant_tags: list[str], hp_tags: list[str], tenant_slots: int
+) -> list[tuple[str, bool]]:
+    """The footer initials line, as (text, is_invisible_tag) segments.
+
+    On an ordinary draft this is the printed form's blank initial slots. On a
+    copy going out for signature each slot becomes a real SignWell initials
+    field instead, so every page is actually initialled rather than just
+    looking like it should be.
+    """
+    segments: list[tuple[str, bool]] = [("Tenant's Initials", False)]
+    if tenant_tags:
+        for tag in tenant_tags:
+            segments.append((" ", False))
+            segments.append((tag, True))
+    else:
+        segments.append((" ____ " * max(1, tenant_slots), False))
+
+    segments.append(("   /   Housing Provider's Initials", False))
+    if hp_tags:
+        for tag in hp_tags:
+            segments.append((" ", False))
+            segments.append((tag, True))
+    else:
+        segments.append((" ____ " * 2, False))
+    return segments
+
+
+def _make_canvas_class(
+    premises_display: str,
+    date_display: str,
+    tenant_slots: int = 2,
+    tenant_initial_tags: list[str] | None = None,
+    hp_initial_tags: list[str] | None = None,
+):
     page_w, page_h = LETTER
     margin = 0.75 * inch
 
@@ -551,10 +614,20 @@ def _make_canvas_class(premises_display: str, date_display: str, tenant_slots: i
             # party evidences that every page was reviewed, not just the
             # one they signed. Without them a signer can later claim they
             # never saw a given page.
+            #
+            # Drawn segment by segment because a signing copy mixes visible
+            # labels with invisible white text tags on the same line, and
+            # each segment has to start where the previous one ended.
             self.setFont(FONT, 7)
-            slot = " ____ " * max(1, tenant_slots)
-            initials = f"Tenant's Initials{slot}   /   Housing Provider's Initials{' ____ ' * 2}"
-            self.drawString(margin, 0.74 * inch, initials)
+            x = margin
+            y = 0.74 * inch
+            for text, is_tag in _initials_segments(
+                tenant_initial_tags or [], hp_initial_tags or [], tenant_slots
+            ):
+                self.setFillColor(colors.white if is_tag else GRAY)
+                self.drawString(x, y, text)
+                x += pdfmetrics.stringWidth(text, FONT, 7)
+            self.setFillColor(GRAY)
 
             footer_text = f"{FOOTER_LABEL}   |   Page {self._pageNumber} of {total}"
             self.drawCentredString(page_w / 2, 0.5 * inch, footer_text)
@@ -574,9 +647,14 @@ def build_pdf(
     notes: str,
     agreement_date_display: str,
     issues: list[str] | None = None,
+    signing_tags: dict[str, str] | None = None,
 ) -> bytes:
+    """`signing_tags` maps a template @@SIGTAG:name@@ anchor to a SignWell
+    text tag. Omit it for an ordinary draft; pass it only for the copy being
+    uploaded to SignWell.
+    """
     _register_fonts()
-    filled = fill_all_templates(answers)
+    filled = fill_all_templates(answers, signing_tags)
     filled["main.tpl.txt"] = _patch_additional_provisions(filled["main.tpl.txt"], notes)
 
     styles = _styles()
@@ -601,8 +679,19 @@ def build_pdf(
     )
     # One initials slot per tenant who actually signs this lease.
     tenant_slots = 2 if str(answers.get("tenant2_name") or "").strip() else 1
+    # Only slots this lease actually uses get an initials field - a second
+    # co-tenant who doesn't exist would otherwise block completion forever.
+    tags = signing_tags or {}
     doc.build(
         flowables,
-        canvasmaker=_make_canvas_class(premises_address, agreement_date_display, tenant_slots),
+        canvasmaker=_make_canvas_class(
+            premises_address,
+            agreement_date_display,
+            tenant_slots,
+            tenant_initial_tags=[
+                tags[k] for k in ("tenant1_initial", "tenant2_initial") if k in tags
+            ],
+            hp_initial_tags=[tags[k] for k in ("hp1_initial", "hp2_initial") if k in tags],
+        ),
     )
     return buffer.getvalue()

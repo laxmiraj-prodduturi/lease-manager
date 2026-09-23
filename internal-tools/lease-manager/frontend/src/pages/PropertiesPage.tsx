@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, Lease, Property, Tenant } from "../api/client";
+import LeaseTable from "../components/LeaseTable";
+import { StatusBadge } from "../components/StatusBadge";
+import { LeaseRowStatus, STATUS_RANK, buildLeaseRows } from "../lib/leaseRows";
 import {
   BoltIcon,
   BuildingIcon,
@@ -14,36 +17,23 @@ import {
 
 interface Props {
   onOpenReview: (leaseId: string) => void;
+  // Hands a request to the chat assistant, opening its panel. Used when a
+  // row can't be completed from the table alone (e.g. a tenant with no
+  // lease dates) and the assistant needs to collect the missing facts.
+  onRequestChat: (message: string) => void;
+  onOpenProperty: (propertyId: string) => void;
 }
 
-const STATUS_LABEL: Record<Lease["status"], string> = {
-  draft: "Draft",
-  final: "Final",
-  signed: "Signed",
-};
-
-function StatusBadge({ status }: { status: Lease["status"] }) {
-  return (
-    <span className={`status-badge status-badge-${status}`}>
-      <span className="status-dot" />
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-export default function PropertiesPage({ onOpenReview }: Props) {
+export default function PropertiesPage({
+  onOpenReview,
+  onRequestChat,
+  onOpenProperty,
+}: Props) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [leases, setLeases] = useState<Lease[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
 
   function loadAll() {
     return Promise.all([api.getProperties(), api.getTenants(), api.getLeases()]).then(
@@ -61,17 +51,29 @@ export default function PropertiesPage({ onOpenReview }: Props) {
       .finally(() => setLoading(false));
   }, []);
 
-  async function handleUpload(leaseId: string, file: File) {
-    setUploadingLeaseId(leaseId);
-    try {
-      await api.uploadSignedLease(leaseId, file);
-      await loadAll();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setUploadingLeaseId(null);
-    }
-  }
+  // There's no SignWell webhook, so a signature collected since the last
+  // visit is invisible until something polls. Do it once after the first
+  // load, and only when there's actually a lease waiting on a signature -
+  // an owner with nothing outstanding shouldn't pay for an API round-trip.
+  useEffect(() => {
+    if (loading || leases.every((l) => l.status !== "out_for_signature")) return;
+    let cancelled = false;
+    api
+      .refreshSignatures()
+      .then((fresh) => {
+        if (!cancelled) setLeases(fresh);
+      })
+      // A failed poll is not worth an error banner: the page is still
+      // correct, just possibly a signature behind.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // Deliberately keyed on `loading` only - this is a once-per-mount sync,
+    // not something to re-run every time `leases` changes (which it does
+    // when the poll itself lands).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
 
   if (loading) {
     return (
@@ -92,7 +94,17 @@ export default function PropertiesPage({ onOpenReview }: Props) {
   const occupiedCount = properties.filter((p) => p.current_tenants.length > 0).length;
   const monthlyRentTotal = properties.reduce((sum, p) => sum + p.rent, 0);
   const propertyById = new Map(properties.map((p) => [p.property_id, p]));
-  const tenantById = new Map(tenants.map((t) => [t.tenant_id, t]));
+  const leaseRows = buildLeaseRows(leases, tenants);
+
+  // The furthest-along row per property, so each card can say where its
+  // paperwork stands without the owner scrolling to the table.
+  const statusByProperty = new Map<string, LeaseRowStatus>();
+  for (const row of leaseRows) {
+    const current = statusByProperty.get(row.propertyId);
+    if (current === undefined || STATUS_RANK[row.status] > STATUS_RANK[current]) {
+      statusByProperty.set(row.propertyId, row.status);
+    }
+  }
 
   return (
     <div>
@@ -147,7 +159,19 @@ export default function PropertiesPage({ onOpenReview }: Props) {
             metaItems.push({ icon: <KeyIcon size={15} />, label: "Keys", value: p.keys_issued });
 
           return (
-            <div key={p.property_id} className="property-card">
+            <div
+              key={p.property_id}
+              className="property-card property-card-clickable"
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpenProperty(p.property_id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onOpenProperty(p.property_id);
+                }
+              }}
+            >
               <div className="property-card-top">
                 <div>
                   <div className="property-address">{p.address}</div>
@@ -191,6 +215,13 @@ export default function PropertiesPage({ onOpenReview }: Props) {
                 </div>
               )}
 
+              {statusByProperty.has(p.property_id) && (
+                <div className="property-lease-status">
+                  Lease
+                  <StatusBadge status={statusByProperty.get(p.property_id)!} />
+                </div>
+              )}
+
               {metaItems.length > 0 && (
                 <>
                   <div className="property-card-divider" />
@@ -215,87 +246,16 @@ export default function PropertiesPage({ onOpenReview }: Props) {
         </span>
         <h2>Leases</h2>
       </div>
-      <p style={{ margin: "0 0 1rem", color: "var(--text-muted)", fontSize: "0.95rem" }}>
-        Every lease generated so far, and where it stands.
-      </p>
+      <p className="leases-subhead-text">Every lease generated so far, and where it stands.</p>
 
-      <div className="card">
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Property</th>
-                <th>Tenant</th>
-                <th>Rent</th>
-                <th>Term</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leases.length === 0 && (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="empty-state">
-                      <span className="empty-state-icon">
-                        <InboxIcon />
-                      </span>
-                      No leases generated yet — try "generate a lease for..." in the chat.
-                    </div>
-                  </td>
-                </tr>
-              )}
-              {leases.map((l) => {
-                const property = propertyById.get(l.property_id);
-                const leaseTenants = l.tenant_ids.map((id) => tenantById.get(id)?.name ?? id);
-                const tenantName = leaseTenants.join(" & ") || "—";
-                return (
-                  <tr key={l.lease_id}>
-                    <td className="cell-primary">{property?.address ?? l.property_id}</td>
-                    <td>
-                      <div className="entity-cell">
-                        <span className="avatar">{initials(tenantName)}</span>
-                        {tenantName}
-                      </div>
-                    </td>
-                    <td>${l.rent.toLocaleString()}</td>
-                    <td className="cell-muted">
-                      {l.lease_start} – {l.lease_end}
-                    </td>
-                    <td>
-                      <StatusBadge status={l.status} />
-                    </td>
-                    <td>
-                      <div className="lease-actions">
-                        <button type="button" onClick={() => onOpenReview(l.lease_id)}>
-                          Review &amp; Finish
-                        </button>
-                        <a href={api.draftDownloadUrl(l.lease_id)} className="lease-download-link">
-                          Download
-                        </a>
-                        {l.status !== "signed" && (
-                          <label className="lease-upload-label">
-                            {uploadingLeaseId === l.lease_id ? "Uploading…" : "Upload signed PDF"}
-                            <input
-                              type="file"
-                              accept="application/pdf"
-                              disabled={uploadingLeaseId === l.lease_id}
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                if (file) handleUpload(l.lease_id, file);
-                              }}
-                            />
-                          </label>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <LeaseTable
+        leases={leases}
+        tenants={tenants}
+        properties={properties}
+        onOpenReview={onOpenReview}
+        onRequestChat={onRequestChat}
+        onChanged={loadAll}
+      />
     </div>
   );
 }

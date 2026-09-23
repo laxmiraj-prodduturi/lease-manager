@@ -25,6 +25,15 @@ class Settings(BaseSettings):
 
     cookie_secure: bool = False
 
+    # SignWell e-signature. Without a key the send-for-signature flow is
+    # simply unavailable (the API refuses with a clear message) rather than
+    # half-working. test_mode defaults ON: SignWell test documents are free
+    # and explicitly NOT legally binding, so an accidental send during
+    # development can never produce something a tenant could be held to.
+    # Flip SIGNWELL_TEST_MODE=false only when you mean to send real leases.
+    signwell_api_key: str = ""
+    signwell_test_mode: bool = True
+
     # Server-side key for app/services/places.py's address lookup - used
     # live by the chat agent's lookup_address tool (Add Property flow) and
     # by the one-time backend/scripts/backfill_property_addresses.py.
