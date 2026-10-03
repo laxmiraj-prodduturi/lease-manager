@@ -4,8 +4,10 @@
 > Sheets-backed design. The app is now multi-tenant, MongoDB-backed
 > (`app/services/db.py`) with S3 for documents (`app/services/storage.py`),
 > and every reference below to `sheets.py`, `gcs.py`, `lease_doc.py` or
-> `USER_ID` is a description of code that no longer exists. The chat-agent
-> and propose/confirm sections are still accurate in shape.
+> `USER_ID` is a description of code that no longer exists. The chat agent
+> itself has since been replaced as well: the single agent, its `propose_*`
+> tools and `POST /api/chat` are gone. See `docs/agent-architecture-v2.md`
+> for the supervisor + specialists design that replaced them.
 
 How `lease-manager`'s chat backend wires GPT-4o into a small FastAPI service
 through Google's Agent Development Kit (ADK) — and why that arrangement is
