@@ -3,14 +3,23 @@ import { InsuranceRecord, Lease, Property, Tenant, api } from "../api/client";
 import LeaseTable from "../components/LeaseTable";
 import { StatusBadge } from "../components/StatusBadge";
 import { STATUS_RANK, buildLeaseRows, initials } from "../lib/leaseRows";
+import { avatarTint, PropertyCover, Skeleton, TermBar } from "../components/ui";
+import { daysUntil, formatDate, money, plural } from "../lib/format";
 import {
   BoltIcon,
   BuildingIcon,
+  CalendarIcon,
   CarIcon,
+  ChevronLeftIcon,
   DollarIcon,
+  FileIcon,
   KeyIcon,
+  MailIcon,
   MapPinIcon,
+  PencilIcon,
+  PhoneIcon,
   ShieldIcon,
+  UsersIcon,
 } from "../components/icons";
 
 type Tab = "overview" | "tenants" | "leases" | "insurance";
@@ -163,7 +172,20 @@ export default function PropertyDetailPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propertyId]);
 
-  if (loading) return <p className="loading-state">Loading property…</p>;
+  if (loading)
+    return (
+      <div className="page-skeleton" aria-busy="true">
+        <Skeleton width={120} height={14} />
+        <Skeleton width="100%" height={180} radius={18} />
+        <div className="stat-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="stat-card">
+              <Skeleton width="70%" height={40} radius={10} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   if (error) return <p className="error">{error}</p>;
   if (!property) return <p className="error">Property not found.</p>;
 
@@ -175,6 +197,11 @@ export default function PropertyDetailPage({
   );
   const activeTenants = tenants.filter((t) => t.status !== "past");
   const monthlyRent = activeTenants.reduce((sum, t) => sum + t.rent, 0);
+
+  const depositsHeld = activeTenants.reduce((sum, t) => sum + (t.security_deposit || 0), 0);
+  const leaseEndsIn = leaseState?.leaseEnd ? daysUntil(leaseState.leaseEnd) : null;
+  const cityLine = [property.city, property.state, property.postal_code].filter(Boolean).join(", ");
+  const coverage = insurance[0];
 
   const facts: { icon: JSX.Element; label: string; value: string }[] = [
     { icon: <MapPinIcon size={15} />, label: "County", value: property.county || "Not on file" },
@@ -203,28 +230,84 @@ export default function PropertyDetailPage({
   ];
 
   return (
-    <div>
+    <div className="page-enter">
       <button type="button" className="link-button back-link" onClick={onBack}>
-        ← All properties
+        <ChevronLeftIcon />
+        All properties
       </button>
 
-      <div className="page-header detail-header">
-        <div>
-          <h1>{property.address}</h1>
-          <p>
-            {activeTenants.length
-              ? `${activeTenants.length} tenant${activeTenants.length === 1 ? "" : "s"} · $${monthlyRent.toLocaleString()}/month`
-              : "Vacant — no active tenants"}
-          </p>
+      <PropertyCover propertyId={property.property_id} tall>
+        <div className="detail-hero">
+          <div className="detail-hero-main">
+            <span className="detail-hero-eyebrow">
+              <MapPinIcon size={13} />
+              {cityLine || property.county || "Location not on file"}
+            </span>
+            <h1>{property.street || property.address}</h1>
+            <div className="detail-hero-tags">
+              <span className={`cover-pill${activeTenants.length ? " cover-pill-occupied" : ""}`}>
+                <span className="status-dot" />
+                {activeTenants.length ? "Occupied" : "Vacant"}
+              </span>
+              {leaseState ? (
+                <StatusBadge status={leaseState.status} />
+              ) : (
+                <span className="status-badge">
+                  <span className="status-dot" />
+                  No lease
+                </span>
+              )}
+              {property.county && <span className="hero-tag">{property.county} County</span>}
+              <span className="hero-tag">{plural(property.unit_count, "unit")}</span>
+            </div>
+          </div>
         </div>
-        {leaseState ? (
-          <StatusBadge status={leaseState.status} />
-        ) : (
-          <span className="status-badge">
-            <span className="status-dot" />
-            No lease
+      </PropertyCover>
+
+      <div className="stat-grid stat-grid-tight">
+        <div className="stat-card">
+          <span className="stat-icon stat-icon-amber">
+            <DollarIcon />
           </span>
-        )}
+          <div className="stat-body">
+            <div className="stat-label">Monthly rent</div>
+            <div className="stat-value">{activeTenants.length ? money(monthlyRent) : "—"}</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon-indigo">
+            <UsersIcon />
+          </span>
+          <div className="stat-body">
+            <div className="stat-label">Tenants</div>
+            <div className="stat-value">{activeTenants.length}</div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon-violet">
+            <CalendarIcon />
+          </span>
+          <div className="stat-body">
+            <div className="stat-label">Lease ends</div>
+            <div className="stat-value stat-value-sm">
+              {leaseState?.leaseEnd ? formatDate(leaseState.leaseEnd) : "—"}
+            </div>
+            {leaseEndsIn !== null && (
+              <div className="stat-sub">
+                {leaseEndsIn >= 0 ? `in ${plural(leaseEndsIn, "day")}` : `${plural(-leaseEndsIn, "day")} ago`}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon-green">
+            <ShieldIcon />
+          </span>
+          <div className="stat-body">
+            <div className="stat-label">Deposits held</div>
+            <div className="stat-value">{depositsHeld ? money(depositsHeld) : "—"}</div>
+          </div>
+        </div>
       </div>
 
       <div className="tabs" role="tablist">
@@ -254,99 +337,183 @@ export default function PropertyDetailPage({
       </div>
 
       {tab === "overview" && (
-        <div className="card detail-card">
-          <div className="property-meta-grid">
-            {facts.map((f) => (
-              <div key={f.label} className="property-meta-item">
-                {f.icon}
-                {f.label}: <strong>{f.value}</strong>
+        <div className="overview-grid">
+          <section className="card panel">
+            <div className="panel-head">
+              <h2>Property details</h2>
+            </div>
+            <dl className="fact-grid">
+              {facts.map((f) => (
+                <div key={f.label} className="fact-tile">
+                  <span className="fact-icon">{f.icon}</span>
+                  <div>
+                    <dt>{f.label}</dt>
+                    <dd>{f.value}</dd>
+                  </div>
+                </div>
+              ))}
+            </dl>
+            {property.notes && (
+              <div className="detail-notes">
+                <span className="detail-notes-label">Notes</span>
+                {property.notes}
               </div>
-            ))}
+            )}
+          </section>
+
+          <div className="overview-side">
+            <section className="card panel">
+              <div className="panel-head">
+                <h2>Current lease</h2>
+              </div>
+              {leaseState ? (
+                <div className="lease-summary">
+                  <div className="lease-summary-top">
+                    <StatusBadge status={leaseState.status} />
+                    <span className="lease-summary-rent">{leaseState.rent ? money(leaseState.rent) : "—"}/mo</span>
+                  </div>
+                  <div className="lease-summary-names">{leaseState.tenantNames.join(" & ")}</div>
+                  {leaseState.leaseStart && leaseState.leaseEnd ? (
+                    <>
+                      <div className="lease-summary-dates">
+                        <span>{formatDate(leaseState.leaseStart)}</span>
+                        <span>{formatDate(leaseState.leaseEnd)}</span>
+                      </div>
+                      <TermBar start={leaseState.leaseStart} end={leaseState.leaseEnd} />
+                    </>
+                  ) : (
+                    <span className="term-empty">Term not set</span>
+                  )}
+                  <button type="button" className="button-secondary button-sm" onClick={() => setTab("leases")}>
+                    <FileIcon size={14} />
+                    Manage lease
+                  </button>
+                </div>
+              ) : (
+                <div className="panel-empty">No tenants yet, so there's no lease to show.</div>
+              )}
+            </section>
+
+            <section className="card panel">
+              <div className="panel-head">
+                <h2>Insurance</h2>
+              </div>
+              {coverage ? (
+                <div className="insurance-summary">
+                  <span className="insurance-provider">{coverage.provider || "Policy on file"}</span>
+                  <span className="insurance-amount">
+                    {coverage.coverage_amount ? money(coverage.coverage_amount) : "—"}
+                    <span> coverage</span>
+                  </span>
+                  <span className="cell-sub">
+                    {coverage.expiration_date ? `Expires ${formatDate(coverage.expiration_date)}` : "No expiry on file"}
+                  </span>
+                </div>
+              ) : (
+                <div className="panel-empty">No policy on file.</div>
+              )}
+            </section>
           </div>
-          {property.notes && (
-            <>
-              <div className="property-card-divider" />
-              <p className="detail-notes">{property.notes}</p>
-            </>
-          )}
         </div>
       )}
 
-      {tab === "tenants" && (
-        <div className="card detail-card">
-          {tenants.length === 0 ? (
+      {tab === "tenants" &&
+        (tenants.length === 0 ? (
+          <div className="card">
             <div className="empty-state">
+              <span className="empty-state-icon">
+                <UsersIcon />
+              </span>
               No tenants on this property yet — try “add a tenant” in the chat.
             </div>
-          ) : (
-            <ul className="tenant-list">
-              {tenants.map((t) => (
-                <li key={t.tenant_id} className="tenant-list-item">
-                  <div className="tenant-list-head">
-                    <span className="avatar">{initials(t.name)}</span>
-                    <div className="tenant-list-main">
-                      <div className="tenant-list-name">
-                        {t.name}
-                        {t.status === "past" && <span className="pill pill-muted">Past</span>}
-                      </div>
-                      <div className="tenant-list-sub">
-                        {t.email || "no email"} · {t.phone || "no phone"}
-                      </div>
+          </div>
+        ) : (
+          <ul className="tenant-grid">
+            {tenants.map((t) => (
+              <li
+                key={t.tenant_id}
+                className={`card tenant-card${t.status === "past" ? " tenant-card-past" : ""}${
+                  editingTenantId === t.tenant_id ? " tenant-card-editing" : ""
+                }`}
+              >
+                <div className="tenant-list-head">
+                  <span className="avatar avatar-lg" style={avatarTint(t.name)}>
+                    {initials(t.name)}
+                  </span>
+                  <div className="tenant-list-main">
+                    <div className="tenant-list-name">
+                      {t.name}
+                      {t.status === "past" && <span className="pill pill-muted">Past</span>}
+                      {t.status === "pending" && <span className="pill">Pending</span>}
                     </div>
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() =>
-                        setEditingTenantId(editingTenantId === t.tenant_id ? null : t.tenant_id)
-                      }
-                    >
-                      {editingTenantId === t.tenant_id ? "Close" : "Edit"}
-                    </button>
+                    <div className="tenant-contact">
+                      <span>
+                        <MailIcon size={13} />
+                        {t.email || "No email"}
+                      </span>
+                      <span>
+                        <PhoneIcon size={13} />
+                        {t.phone || "No phone"}
+                      </span>
+                    </div>
                   </div>
-                  <dl className="tenant-facts">
-                    <div>
-                      <dt>Rent</dt>
-                      <dd>{t.rent ? `$${t.rent.toLocaleString()}` : "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Term</dt>
-                      <dd>
-                        {t.lease_start && t.lease_end
-                          ? `${t.lease_start} – ${t.lease_end}`
-                          : "Not set"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Deposit</dt>
-                      <dd>
-                        {t.security_deposit ? `$${t.security_deposit.toLocaleString()}` : "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Occupants</dt>
-                      <dd>{t.occupants || "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Pets</dt>
-                      <dd>{t.pet_policy || "—"}</dd>
-                    </div>
-                  </dl>
-                  {editingTenantId === t.tenant_id && (
-                    <TenantEditor
-                      tenant={t}
-                      onCancel={() => setEditingTenantId(null)}
-                      onSaved={async () => {
-                        await loadAll();
-                        setEditingTenantId(null);
-                      }}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={editingTenantId === t.tenant_id ? "Close editor" : "Edit tenant"}
+                    aria-label={editingTenantId === t.tenant_id ? "Close editor" : "Edit tenant"}
+                    onClick={() =>
+                      setEditingTenantId(editingTenantId === t.tenant_id ? null : t.tenant_id)
+                    }
+                  >
+                    <PencilIcon />
+                  </button>
+                </div>
+                {t.lease_start && t.lease_end && (
+                  <div className="tenant-term">
+                    <TermBar start={t.lease_start} end={t.lease_end} />
+                  </div>
+                )}
+                <dl className="tenant-facts">
+                  <div>
+                    <dt>Rent</dt>
+                    <dd>{t.rent ? money(t.rent) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Deposit</dt>
+                    <dd>{t.security_deposit ? money(t.security_deposit) : "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Term</dt>
+                    <dd>
+                      {t.lease_start && t.lease_end
+                        ? `${formatDate(t.lease_start)} – ${formatDate(t.lease_end)}`
+                        : "Not set"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Occupants</dt>
+                    <dd>{t.occupants || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Pets</dt>
+                    <dd>{t.pet_policy || "—"}</dd>
+                  </div>
+                </dl>
+                {editingTenantId === t.tenant_id && (
+                  <TenantEditor
+                    tenant={t}
+                    onCancel={() => setEditingTenantId(null)}
+                    onSaved={async () => {
+                      await loadAll();
+                      setEditingTenantId(null);
+                    }}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
 
       {tab === "leases" && (
         <LeaseTable
@@ -362,10 +529,13 @@ export default function PropertyDetailPage({
       )}
 
       {tab === "insurance" && (
-        <div className="card detail-card">
+        <div className="card">
           {insurance.length === 0 ? (
             <div className="empty-state">
-              No insurance on file. Upload a policy document in the chat and it will be filed here.
+              <span className="empty-state-icon">
+                <ShieldIcon />
+              </span>
+              No insurance on file for this property yet.
             </div>
           ) : (
             <div className="table-scroll">
@@ -385,10 +555,10 @@ export default function PropertyDetailPage({
                       <td className="cell-primary">{r.provider || "—"}</td>
                       <td>{r.policy_number || "—"}</td>
                       <td>
-                        {r.coverage_amount ? `$${r.coverage_amount.toLocaleString()}` : "—"}
+                        {r.coverage_amount ? money(r.coverage_amount) : "—"}
                       </td>
-                      <td className="cell-muted">{r.effective_date || "—"}</td>
-                      <td className="cell-muted">{r.expiration_date || "—"}</td>
+                      <td className="cell-muted">{r.effective_date ? formatDate(r.effective_date) : "—"}</td>
+                      <td className="cell-muted">{r.expiration_date ? formatDate(r.expiration_date) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
