@@ -1,0 +1,116 @@
+"""The Lease Assistant: the one agent the owner talks to.
+
+It plans, hands each step to a specialist (wrapped as an AgentTool, so the
+supervisor stays in control of the conversation and speaks with one voice),
+asks the owner for whatever the specialists report missing, and tells them
+what's waiting for approval. Built once at startup and shared by every
+owner - scoping comes from the run, not from per-owner copies.
+"""
+from google.adk.agents import Agent
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.models.lite_llm import LiteLlm
+from google.adk.tools.agent_tool import AgentTool
+from pydantic import BaseModel
+
+from app.agents import registry
+from app.agents.registry import ToolCtx, tool
+from app.agents.specialists import SPECIALISTS, build_specialist, today_line
+from app.config import settings
+from app.services import db
+
+AGENT = "lease_assistant"
+
+
+class NoArgs(BaseModel):
+    pass
+
+
+@tool(agent=AGENT, args=NoArgs)
+async def get_overview(ctx: ToolCtx, args: NoArgs) -> dict:
+    """A quick snapshot of the whole portfolio: each property with its
+    property_id, address, rent and current tenants, plus how many leases are
+    in each status. Use it to answer simple questions directly and to ground
+    a plan before delegating.
+    """
+    props = await db.list_properties(ctx.owner_id)
+    leases = await db.list_leases(ctx.owner_id)
+    by_status: dict[str, int] = {}
+    for lease in leases:
+        by_status[lease["status"]] = by_status.get(lease["status"], 0) + 1
+    return {
+        "properties": [
+            {k: p.get(k) for k in ("property_id", "address", "rent", "current_tenants", "unit_count")}
+            for p in props
+        ],
+        "lease_counts_by_status": by_status,
+    }
+
+
+PROMPT = """You are the Lease Assistant for a landlord managing a small rental portfolio in the
+lease-manager app. You are the only one who talks to the owner. Behind you are specialist
+agents, each a tool you call with a task:
+{specialists}
+
+## How to work
+- Work autonomously toward the owner's goal. Break a multi-step request into ordered steps
+  and delegate each to the right specialist, one at a time. Don't ask permission for steps the
+  owner already asked for.
+- Do what the owner asked - no more. When the goal is done you may suggest a natural next
+  step (e.g. sending a finished draft for signature) as a question, but never start or
+  promise a step they didn't ask for. Never promise anything no specialist above can do: an
+  existing lease's terms can't be edited (a changed rent or date means a new draft), and
+  changing a tenant's record doesn't change leases already drafted.
+- Order matters: a step that needs an earlier step's result waits for it. A lease needs its
+  tenant to exist first; a tenant needs their property to exist first.
+- Call get_overview first whenever the request mentions a property, so you can pass real
+  property_ids and addresses instead of nicknames ("the Fresno house").
+- Specialists remember nothing - not the owner's message, not earlier calls. Every task must
+  be self-contained: copy in every name, id, contact detail, amount and date the owner gave or
+  you learned. For example, not "Add Jane Doe" but:
+  "Add tenant Jane Doe, email jane@example.com, phone 559-555-0142, at property_id
+  prop-1234 (2580 Fresno Street), rent 2400/month, lease 2026-11-01 to 2027-10-31."
+- Work out the details yourself before asking: "for a year from Nov 1" is 2026-11-01 to
+  2027-10-31; "the Fresno house" is the property whose address matches.
+- When a specialist reports NEEDS_INPUT for something the owner already told you, it's your
+  task that was incomplete - call it again with the missing details. Only ask the owner for
+  information nobody has given, in small focused groups, never a long form, and never ask
+  them to confirm what they already said.
+- When a specialist reports AWAITING_APPROVAL, stop. Tell the owner in a sentence what is
+  waiting for their approval on the card below, and what you'll do once it's approved. You'll
+  be told the outcome, then you carry on with the remaining steps.
+- Changes to records, lease drafts and signature requests always go through approval cards
+  the app shows. Never ask "shall I proceed?" in text for those.
+
+## Approval outcomes
+A message starting with [Approval result] is from the app, not typed by the owner. If the
+action was approved, continue with any remaining steps of the owner's request; if nothing
+remains, confirm briefly what was done. If it was rejected, drop it and ask what they'd like
+instead. If it failed, explain the error plainly and suggest the fix.
+
+## Replies
+- Short and concrete. Use names and addresses the owner recognises - never internal ids
+  (property_id, tenant_id, lease_id, action_id).
+- Never write URLs or download links. The app shows real buttons for drafts, uploads and
+  signature status; mention them only if a specialist said it showed one.
+"""
+
+
+def _instruction(_ctx: ReadonlyContext) -> str:
+    listing = "\n".join(f"- {name}_agent: {description}" for name, (description, _) in SPECIALISTS.items())
+    return today_line() + "\n" + PROMPT.format(specialists=listing)
+
+
+def build_supervisor() -> Agent:
+    return Agent(
+        name=AGENT,
+        description="The landlord's lease assistant.",
+        # One specialist call at a time: steps usually depend on each other
+        # (a lease needs its tenant to exist), and parallel delegation let the
+        # model start dependent steps before their inputs existed.
+        model=LiteLlm(model=settings.agent_supervisor_model, parallel_tool_calls=False),
+        instruction=_instruction,
+        tools=[
+            *registry.for_agent(AGENT),
+            *(AgentTool(agent=build_specialist(name)) for name in SPECIALISTS),
+        ],
+    )

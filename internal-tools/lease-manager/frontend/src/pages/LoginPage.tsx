@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { api, OwnerProfile } from "../api/client";
+import AuthShell from "../components/AuthShell";
 
 interface Props {
   onLoggedIn: (owner: OwnerProfile) => void;
@@ -27,44 +28,42 @@ export default function LoginPage({ onLoggedIn, onSwitchToSignup }: Props) {
   }
 
   return (
-    <div className="auth-screen">
-      <div className="card auth-card">
-        <div className="page-header">
-          <h1>Log in</h1>
-          <p>Welcome back to Lease Manager.</p>
-        </div>
-        {error && <p className="error">{error}</p>}
-        <form onSubmit={handleSubmit}>
-          <label>
-            Email
-            <input
-              type="email"
-              required
-              autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <button type="submit" disabled={submitting}>
-            {submitting ? "Logging in…" : "Log in"}
-          </button>
-        </form>
-        <p className="auth-switch">
-          Don't have an account?{" "}
-          <button type="button" className="link-button" onClick={onSwitchToSignup}>
-            Sign up
-          </button>
-        </p>
+    <AuthShell>
+      <div className="page-header">
+        <h1>Log in</h1>
+        <p>Welcome back to Lease Manager.</p>
       </div>
-    </div>
+      {error && <p className="error">{error}</p>}
+      <form onSubmit={handleSubmit}>
+        <label>
+          Email
+          <input
+            type="email"
+            required
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={submitting}>
+          {submitting ? "Logging in…" : "Log in"}
+        </button>
+      </form>
+      <p className="auth-switch">
+        Don't have an account?{" "}
+        <button type="button" className="link-button" onClick={onSwitchToSignup}>
+          Sign up
+        </button>
+      </p>
+    </AuthShell>
   );
 }

@@ -1,17 +1,24 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents import runtime, store as agent_store
 from app.config import settings
-from app.routers import auth, chat, documents, leases, properties, settings as settings_router, tenants
+from app.routers import agent, auth, documents, leases, properties, settings as settings_router, tenants
 from app.services import db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await db.init_indexes()
+    await agent_store.init_indexes()
+    sweeper = asyncio.create_task(runtime.sweep_forever())
     yield
+    sweeper.cancel()
+    with suppress(asyncio.CancelledError):
+        await sweeper
 
 
 app = FastAPI(title="Lease Manager API", lifespan=lifespan)
@@ -27,7 +34,7 @@ app.include_router(auth.router)
 app.include_router(properties.router)
 app.include_router(tenants.router)
 app.include_router(leases.router)
-app.include_router(chat.router)
+app.include_router(agent.router)
 app.include_router(documents.router)
 app.include_router(settings_router.router)
 

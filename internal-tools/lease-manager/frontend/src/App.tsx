@@ -8,6 +8,9 @@ import AddPropertyPage from "./pages/AddPropertyPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
+import { HomeIcon, LogoutIcon, PlusIcon, SettingsIcon } from "./components/icons";
+import { avatarTint } from "./components/ui";
+import { initials } from "./lib/leaseRows";
 
 type Page =
   | { name: "properties" }
@@ -23,6 +26,12 @@ export default function App() {
   const [page, setPage] = useState<Page>({ name: "properties" });
   const [propertiesKey, setPropertiesKey] = useState(0);
   const [chatPrompt, setChatPrompt] = useState<ChatPrompt | null>(null);
+
+  // Pages swap in place rather than routing, so without this a long page
+  // left scrolled down opens the next one mid-way.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   useEffect(() => {
     api.me().then(setOwner).catch(() => setOwner(null));
@@ -45,7 +54,11 @@ export default function App() {
   }
 
   if (owner === "loading") {
-    return <p className="loading-state">Loading…</p>;
+    return (
+      <div className="boot-screen">
+        <span className="brand-mark brand-mark-pulse">LM</span>
+      </div>
+    );
   }
 
   if (owner === null) {
@@ -56,9 +69,19 @@ export default function App() {
     );
   }
 
+  // The property drill-down and lease review both live "under" Properties,
+  // so that entry stays highlighted while the owner is inside them.
+  const section =
+    page.name === "settings" ? "settings" : page.name === "add-property" ? "add-property" : "properties";
+  const navItems = [
+    { id: "properties", label: "Portfolio", icon: <HomeIcon />, go: goToProperties },
+    { id: "add-property", label: "Add property", icon: <PlusIcon />, go: () => setPage({ name: "add-property" }) },
+    { id: "settings", label: "Lease settings", icon: <SettingsIcon />, go: () => setPage({ name: "settings" }) },
+  ];
+
   return (
     <div className="app">
-      <nav className="nav">
+      <aside className="sidebar">
         <span className="brand">
           <span className="brand-mark">LM</span>
           <span className="brand-text">
@@ -66,37 +89,34 @@ export default function App() {
             <span className="brand-tagline">Portfolio dashboard</span>
           </span>
         </span>
-        <span className="nav-links">
-          <button
-            type="button"
-            className={`nav-link${page.name === "properties" ? " nav-link-active" : ""}`}
-            onClick={goToProperties}
-          >
-            Properties
+        <nav className="side-nav">
+          <span className="side-nav-title">Workspace</span>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`side-link${section === item.id ? " side-link-active" : ""}`}
+              aria-current={section === item.id ? "page" : undefined}
+              onClick={item.go}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="side-footer">
+          <span className="avatar avatar-lg" style={avatarTint(owner.name)}>
+            {initials(owner.name)}
+          </span>
+          <span className="side-user">
+            <span className="side-user-name">{owner.name}</span>
+            <span className="side-user-email">{owner.email}</span>
+          </span>
+          <button type="button" className="icon-button" onClick={handleLogout} title="Log out" aria-label="Log out">
+            <LogoutIcon />
           </button>
-          <button
-            type="button"
-            className={`nav-link${page.name === "add-property" ? " nav-link-active" : ""}`}
-            onClick={() => setPage({ name: "add-property" })}
-          >
-            Add Property
-          </button>
-          <button
-            type="button"
-            className={`nav-link${page.name === "settings" ? " nav-link-active" : ""}`}
-            onClick={() => setPage({ name: "settings" })}
-          >
-            Settings
-          </button>
-        </span>
-        <span className="nav-badge" style={{ marginLeft: "auto" }}>
-          <span className="nav-badge-dot" />
-          {owner.name}
-          <button type="button" className="link-button" onClick={handleLogout} style={{ marginLeft: "0.5rem" }}>
-            Log out
-          </button>
-        </span>
-      </nav>
+        </div>
+      </aside>
       <main className="content">
         {page.name === "properties" && (
           <PropertiesPage
@@ -104,6 +124,8 @@ export default function App() {
             onOpenReview={openReview}
             onRequestChat={requestChat}
             onOpenProperty={openProperty}
+            onAddProperty={() => setPage({ name: "add-property" })}
+            ownerName={owner.name}
           />
         )}
         {page.name === "property" && (

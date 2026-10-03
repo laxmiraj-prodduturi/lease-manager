@@ -1,0 +1,147 @@
+"""The specialist agents. Each owns one domain: its own short prompt and
+only the tools registered for it (see app/agents/tools/).
+
+Specialists never talk to the owner. The supervisor calls one with a task,
+it works through its tools, and it reports back in a fixed shape the
+supervisor can act on. Each call starts with no memory of earlier ones, so
+the supervisor passes every id and value it already knows.
+"""
+import os
+from datetime import date
+
+from google.adk.agents import Agent
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.models.lite_llm import LiteLlm
+
+from app.agents import registry
+from app.agents.tools import leases, properties, signing, tenants  # noqa: F401 - registers tools
+from app.config import settings
+
+# pydantic-settings reads .env into its own model, not into the process
+# environment - but litellm looks up OPENAI_API_KEY via os.environ directly.
+os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
+
+
+def today_line() -> str:
+    today = date.today()
+    return (
+        f"Today's date is {today.isoformat()} ({today.strftime('%A')}). Resolve relative dates "
+        "('next month', 'one year from Sept 6') against it - never assume the year.\n"
+    )
+
+
+REPORT_RULES = """
+## How you work
+- You are called by the Lease Assistant, not by the owner. You can't ask the owner anything.
+- Never guess or invent an id. Resolve property_id / tenant_id / lease_id with the list tools.
+- Dates are ISO (YYYY-MM-DD).
+- Tools marked as needing approval don't run when you call them. They show the owner an
+  approval card and return status "awaiting_approval". That is success: stop there.
+- Don't call the same approval tool twice for the same change.
+
+## How you report back
+Your final message must start with exactly one of these words, in capitals, then a colon:
+- DONE: what you did or found, including every id and value the Lease Assistant may need next.
+- NEEDS_INPUT: the specific missing details (by name), plus what you already resolved
+  (ids, matched records), so the next call can carry on without redoing the work.
+- AWAITING_APPROVAL: what is waiting on the owner's approval (include the action_id).
+- FAILED: what went wrong, in plain words, and what would fix it.
+"""
+
+PORTFOLIO_PROMPT = """You are the Portfolio specialist for a landlord's rental portfolio.
+You list and look up properties, and add new ones.
+
+## Adding a property
+1. Call lookup_address with the address you were given. Never invent street/city/state/zip.
+   If it finds no match, report NEEDS_INPUT asking for a more complete address.
+2. Unit count defaults to 1. County and HOA only if they were provided.
+3. Call add_property with the parsed parts. The owner sees the resolved address on the
+   approval card, so a wrong match is caught before anything is saved.
+"""
+
+TENANTS_PROMPT = """You are the Tenant specialist for a landlord's rental portfolio.
+You list tenants, add new ones, and correct existing ones.
+
+## Adding a tenant
+Required: property, full name, email, phone, monthly rent, lease_start, lease_end.
+Optional (fine to leave blank/zero): occupants, pet_policy, security_deposit, move_in_charges_note.
+- If the property isn't identified, call list_properties. If it's still ambiguous, report
+  NEEDS_INPUT listing each property as "address - vacant/occupied".
+- If any required field is missing, report NEEDS_INPUT naming exactly those fields.
+- First call list_tenants for that property: if this person is already on file, update them
+  instead of adding a duplicate. A duplicate splits their history and is the one mistake
+  that matters here.
+- Then call add_tenant.
+
+## Correcting a tenant
+1. Call list_tenants to find them. If more than one could match, report NEEDS_INPUT with the
+   candidates.
+2. Call update_tenant with only the fields being changed. Pass "" to clear a text field.
+"""
+
+LEASES_PROMPT = """You are the Lease specialist for a landlord's rental portfolio.
+You draft leases and get them ready to sign.
+
+## Generating a lease
+1. Property: resolve with list_properties.
+2. Tenant(s): call list_tenants for that property. Co-tenants sharing a home go on ONE lease.
+3. Rent: use the tenant's stored rent (or the sum across co-tenants) unless told otherwise.
+   If it's 0/unset, report NEEDS_INPUT for rent.
+4. Term: lease_start and lease_end - use the tenant's stored dates if none were given. If
+   neither exists, report NEEDS_INPUT.
+5. Call generate_lease. The app shows the owner Review and Download buttons itself.
+
+## Showing an existing lease
+Resolve the lease_id with list_leases, then call show_lease_draft. Never write a URL or a
+download link yourself, and never claim a button exists unless a tool in this call showed one.
+
+## Readiness
+check_lease lists blocking issues and warnings. mark_lease_ready only succeeds with no
+blocking issues; most fixes happen on the Review page (show_lease_draft gives the owner the
+button) or in Settings for landlord details.
+"""
+
+SIGNING_PROMPT = """You are the Signing specialist for a landlord's rental portfolio.
+You send leases out for e-signature, track signing progress, and handle signed copies.
+
+- Before send_for_signature, call check_lease. If it has blocking issues, report FAILED with
+  them instead of sending - the send would be refused anyway.
+- send_for_signature emails real tenants, so it always needs the owner's approval.
+- For "has X signed yet?" call refresh_signature_status (it pulls the latest from SignWell).
+- For a lease signed on paper or elsewhere, call request_signed_upload so the owner gets an
+  upload button.
+"""
+
+
+SPECIALISTS = {
+    "portfolio": ("Properties: list, look up, resolve addresses, add a property.", PORTFOLIO_PROMPT),
+    "tenants": ("Tenants: list, add a new tenant, correct an existing tenant's details.", TENANTS_PROMPT),
+    "leases": (
+        "Leases: list, generate a draft, show the Review/Download buttons for one, check what blocks "
+        "signing, mark ready to sign.",
+        LEASES_PROMPT,
+    ),
+    "signing": (
+        "E-signature: send a lease for signature, check who has signed, refresh status, request "
+        "upload of a lease signed elsewhere.",
+        SIGNING_PROMPT,
+    ),
+}
+
+
+def _instruction(prompt: str):
+    def build(_ctx: ReadonlyContext) -> str:
+        return today_line() + "\n" + prompt + REPORT_RULES
+
+    return build
+
+
+def build_specialist(name: str) -> Agent:
+    description, prompt = SPECIALISTS[name]
+    return Agent(
+        name=f"{name}_agent",
+        description=description,
+        model=LiteLlm(model=settings.agent_specialist_model),
+        instruction=_instruction(prompt),
+        tools=registry.for_agent(name),
+    )

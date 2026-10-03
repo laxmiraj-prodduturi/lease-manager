@@ -2,16 +2,25 @@ import { useEffect, useState } from "react";
 import { api, Lease, Property, Tenant } from "../api/client";
 import LeaseTable from "../components/LeaseTable";
 import { StatusBadge } from "../components/StatusBadge";
-import { LeaseRowStatus, STATUS_RANK, buildLeaseRows } from "../lib/leaseRows";
+import { AvatarStack, PageSkeleton, PropertyCover, TermBar } from "../components/ui";
+import { LeaseRow, LeaseRowStatus, STATUS_LABEL, STATUS_RANK, buildLeaseRows } from "../lib/leaseRows";
+import { greeting, money, plural, termProgress } from "../lib/format";
 import {
+  AlertIcon,
+  ArrowRightIcon,
   BoltIcon,
   BuildingIcon,
+  CalendarIcon,
   CarIcon,
+  CheckIcon,
   DollarIcon,
   DoorIcon,
+  FileIcon,
   InboxIcon,
   KeyIcon,
   MapPinIcon,
+  PlusIcon,
+  SendIcon,
   ShieldIcon,
 } from "../components/icons";
 
@@ -22,12 +31,29 @@ interface Props {
   // lease dates) and the assistant needs to collect the missing facts.
   onRequestChat: (message: string) => void;
   onOpenProperty: (propertyId: string) => void;
+  onAddProperty: () => void;
+  ownerName: string;
+}
+
+// Pipeline order, left to right: where a lease starts and where it ends up.
+const PIPELINE: LeaseRowStatus[] = ["none", "draft", "final", "out_for_signature", "signed"];
+
+interface ActionItem {
+  key: string;
+  tone: "warning" | "accent" | "danger" | "muted";
+  icon: JSX.Element;
+  title: string;
+  detail: string;
+  cta: string;
+  onClick: () => void;
 }
 
 export default function PropertiesPage({
   onOpenReview,
   onRequestChat,
   onOpenProperty,
+  onAddProperty,
+  ownerName,
 }: Props) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -75,64 +101,149 @@ export default function PropertiesPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
-  if (loading) {
-    return (
-      <div>
-        <div className="page-header">
-          <div>
-            <h1>Properties</h1>
-            <p>Your rental portfolio at a glance.</p>
-          </div>
-        </div>
-        <p className="loading-state">Loading properties…</p>
-      </div>
-    );
-  }
+  if (loading) return <PageSkeleton />;
 
   if (error) return <p className="error">{error}</p>;
 
   const occupiedCount = properties.filter((p) => p.current_tenants.length > 0).length;
   const monthlyRentTotal = properties.reduce((sum, p) => sum + p.rent, 0);
+  const unitTotal = properties.reduce((sum, p) => sum + p.unit_count, 0);
   const propertyById = new Map(properties.map((p) => [p.property_id, p]));
   const leaseRows = buildLeaseRows(leases, tenants);
+  const occupancyPct = properties.length ? Math.round((occupiedCount / properties.length) * 100) : 0;
+  const signedCount = leaseRows.filter((r) => r.status === "signed").length;
+  const coveragePct = leaseRows.length ? Math.round((signedCount / leaseRows.length) * 100) : 0;
 
   // The furthest-along row per property, so each card can say where its
   // paperwork stands without the owner scrolling to the table.
-  const statusByProperty = new Map<string, LeaseRowStatus>();
+  const rowByProperty = new Map<string, LeaseRow>();
   for (const row of leaseRows) {
-    const current = statusByProperty.get(row.propertyId);
-    if (current === undefined || STATUS_RANK[row.status] > STATUS_RANK[current]) {
-      statusByProperty.set(row.propertyId, row.status);
+    const current = rowByProperty.get(row.propertyId);
+    if (current === undefined || STATUS_RANK[row.status] > STATUS_RANK[current.status]) {
+      rowByProperty.set(row.propertyId, row);
     }
   }
 
+  const pipelineCounts = PIPELINE.map((status) => ({
+    status,
+    count: leaseRows.filter((r) => r.status === status).length,
+  }));
+
+  // Everything the owner should do next, most urgent first: a tenant with no
+  // lease at all outranks a draft, which outranks a lease that's merely
+  // waiting on someone else's signature.
+  const actionItems: ActionItem[] = [];
+  for (const row of leaseRows) {
+    const address = propertyById.get(row.propertyId)?.street || propertyById.get(row.propertyId)?.address || "";
+    const who = row.tenantNames.join(" & ");
+    if (row.status === "none") {
+      actionItems.push({
+        key: row.key,
+        tone: "warning",
+        icon: <AlertIcon />,
+        title: `No lease for ${who}`,
+        detail: address,
+        cta: "Open",
+        onClick: () => onOpenProperty(row.propertyId),
+      });
+    } else if (row.status === "draft" && row.lease) {
+      const leaseId = row.lease.lease_id;
+      actionItems.push({
+        key: row.key,
+        tone: "accent",
+        icon: <FileIcon />,
+        title: `Finish the draft for ${who}`,
+        detail: address,
+        cta: "Review",
+        onClick: () => onOpenReview(leaseId),
+      });
+    } else if (row.status === "final") {
+      actionItems.push({
+        key: row.key,
+        tone: "accent",
+        icon: <SendIcon />,
+        title: `Send ${who}'s lease for signature`,
+        detail: address,
+        cta: "Open",
+        onClick: () => onOpenProperty(row.propertyId),
+      });
+    } else if (row.status === "out_for_signature") {
+      const waiting = (row.lease?.signature_recipients ?? []).filter((r) => r.status !== "signed").length;
+      actionItems.push({
+        key: row.key,
+        tone: "muted",
+        icon: <SendIcon />,
+        title: waiting ? `Waiting on ${plural(waiting, "signature")}` : "Awaiting signatures",
+        detail: `${who} · ${address}`,
+        cta: "View",
+        onClick: () => onOpenProperty(row.propertyId),
+      });
+    } else if (row.status === "signed") {
+      const term = termProgress(row.leaseStart, row.leaseEnd);
+      if (term?.endingSoon) {
+        actionItems.push({
+          key: row.key,
+          tone: "danger",
+          icon: <CalendarIcon />,
+          title: `${who}'s lease: ${term.label}`,
+          detail: `${address} · plan the renewal`,
+          cta: "Open",
+          onClick: () => onOpenProperty(row.propertyId),
+        });
+      }
+    }
+  }
+  const toneRank = { warning: 0, danger: 1, accent: 2, muted: 3 };
+  actionItems.sort((a, b) => toneRank[a.tone] - toneRank[b.tone]);
+  const urgentCount = actionItems.filter((a) => a.tone !== "muted").length;
+
+  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+
   return (
-    <div>
-      <div className="page-header">
+    <div className="page-enter">
+      <header className="dash-header">
         <div>
-          <h1>Properties</h1>
-          <p>Your rental portfolio at a glance.</p>
+          <span className="eyebrow">{today}</span>
+          <h1>
+            {greeting()}, {ownerName.split(" ")[0]}
+          </h1>
+          <p>
+            {urgentCount
+              ? `${plural(urgentCount, "item")} across your portfolio need${urgentCount === 1 ? "s" : ""} your attention.`
+              : "Everything is in order across your portfolio."}
+          </p>
         </div>
-      </div>
+        <button type="button" className="button-primary" onClick={onAddProperty}>
+          <PlusIcon size={16} />
+          Add property
+        </button>
+      </header>
 
       <div className="stat-grid">
         <div className="stat-card">
           <span className="stat-icon stat-icon-indigo">
             <BuildingIcon />
           </span>
-          <div>
+          <div className="stat-body">
             <div className="stat-label">Properties</div>
             <div className="stat-value">{properties.length}</div>
+            <div className="stat-sub">{plural(unitTotal, "unit")} in total</div>
           </div>
         </div>
         <div className="stat-card">
           <span className="stat-icon stat-icon-green">
             <DoorIcon />
           </span>
-          <div>
-            <div className="stat-label">Occupied</div>
+          <div className="stat-body">
+            <div className="stat-label">Occupancy</div>
             <div className="stat-value">
-              {occupiedCount} / {properties.length}
+              {occupancyPct}%
+              <span className="stat-value-sub">
+                {occupiedCount}/{properties.length}
+              </span>
+            </div>
+            <div className="meter meter-green">
+              <span style={{ width: `${occupancyPct}%` }} />
             </div>
           </div>
         </div>
@@ -140,28 +251,122 @@ export default function PropertiesPage({
           <span className="stat-icon stat-icon-amber">
             <DollarIcon />
           </span>
-          <div>
-            <div className="stat-label">Monthly Rent Total</div>
-            <div className="stat-value">${monthlyRentTotal.toLocaleString()}</div>
+          <div className="stat-body">
+            <div className="stat-label">Monthly rent</div>
+            <div className="stat-value">{money(monthlyRentTotal)}</div>
+            <div className="stat-sub">{money(monthlyRentTotal * 12)} a year</div>
           </div>
         </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon-violet">
+            <CheckIcon size={18} />
+          </span>
+          <div className="stat-body">
+            <div className="stat-label">Leases signed</div>
+            <div className="stat-value">
+              {coveragePct}%
+              <span className="stat-value-sub">
+                {signedCount}/{leaseRows.length}
+              </span>
+            </div>
+            <div className="meter meter-violet">
+              <span style={{ width: `${coveragePct}%` }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="dash-panels">
+        <section className="card panel">
+          <div className="panel-head">
+            <h2>Needs attention</h2>
+            {actionItems.length > 0 && <span className="count-chip">{actionItems.length}</span>}
+          </div>
+          {actionItems.length === 0 ? (
+            <div className="panel-empty">
+              <span className="panel-empty-icon">
+                <CheckIcon size={20} />
+              </span>
+              {leaseRows.length
+                ? "All caught up — every tenant has a signed lease."
+                : "Nothing to do yet — add a tenant to get started."}
+            </div>
+          ) : (
+            <ul className="action-list">
+              {actionItems.slice(0, 6).map((item) => (
+                <li key={item.key}>
+                  <button type="button" className="action-item" onClick={item.onClick}>
+                    <span className={`action-icon action-icon-${item.tone}`}>{item.icon}</span>
+                    <span className="action-text">
+                      <span className="action-title">{item.title}</span>
+                      <span className="action-detail">{item.detail}</span>
+                    </span>
+                    <span className="action-cta">
+                      {item.cta}
+                      <ArrowRightIcon size={14} />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card panel">
+          <div className="panel-head">
+            <h2>Lease pipeline</h2>
+            <span className="panel-sub">{plural(leaseRows.length, "agreement")}</span>
+          </div>
+          <div className="pipeline-bar" role="img" aria-label="Lease status breakdown">
+            {pipelineCounts
+              .filter((c) => c.count > 0)
+              .map((c) => (
+                <span
+                  key={c.status}
+                  className={`pipeline-seg pipeline-${c.status}`}
+                  style={{ flexGrow: c.count }}
+                  title={`${STATUS_LABEL[c.status]}: ${c.count}`}
+                />
+              ))}
+          </div>
+          <ul className="pipeline-legend">
+            {pipelineCounts.map((c) => (
+              <li key={c.status} className={c.count === 0 ? "pipeline-zero" : undefined}>
+                <span className={`pipeline-swatch pipeline-${c.status}`} />
+                <span className="pipeline-name">{STATUS_LABEL[c.status]}</span>
+                <span className="pipeline-count">{c.count}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <div className="section-heading">
+        <span className="section-icon">
+          <BuildingIcon size={17} />
+        </span>
+        <h2>Properties</h2>
+        <span className="count-chip">{properties.length}</span>
       </div>
 
       <div className="property-grid">
         {properties.map((p) => {
           const metaItems: { icon: JSX.Element; label: string; value: string }[] = [];
-          if (p.hoa_name) metaItems.push({ icon: <ShieldIcon size={15} />, label: "HOA", value: p.hoa_name });
+          if (p.hoa_name) metaItems.push({ icon: <ShieldIcon size={14} />, label: "HOA", value: p.hoa_name });
           if (p.parking_arrangement)
-            metaItems.push({ icon: <CarIcon size={15} />, label: "Parking", value: p.parking_arrangement });
+            metaItems.push({ icon: <CarIcon size={14} />, label: "Parking", value: p.parking_arrangement });
           if (p.utilities_split)
-            metaItems.push({ icon: <BoltIcon size={15} />, label: "Utilities", value: p.utilities_split });
+            metaItems.push({ icon: <BoltIcon size={14} />, label: "Utilities", value: p.utilities_split });
           if (p.keys_issued)
-            metaItems.push({ icon: <KeyIcon size={15} />, label: "Keys", value: p.keys_issued });
+            metaItems.push({ icon: <KeyIcon size={14} />, label: "Keys", value: p.keys_issued });
+          const occupied = p.current_tenants.length > 0;
+          const row = rowByProperty.get(p.property_id);
+          const cityLine = [p.city, p.state].filter(Boolean).join(", ");
 
           return (
             <div
               key={p.property_id}
-              className="property-card property-card-clickable"
+              className={`property-card property-card-clickable${occupied ? "" : " property-card-vacant"}`}
               role="button"
               tabIndex={0}
               onClick={() => onOpenProperty(p.property_id)}
@@ -172,72 +377,72 @@ export default function PropertiesPage({
                 }
               }}
             >
-              <div className="property-card-top">
+              <PropertyCover propertyId={p.property_id}>
+                <span className={`cover-pill${occupied ? " cover-pill-occupied" : ""}`}>
+                  <span className="status-dot" />
+                  {occupied ? "Occupied" : "Vacant"}
+                </span>
+              </PropertyCover>
+
+              <div className="property-card-body">
                 <div>
-                  <div className="property-address">{p.address}</div>
+                  <div className="property-address">{p.street || p.address}</div>
                   <div className="property-subline">
                     <MapPinIcon size={13} />
-                    {p.county || "County not on file"} · {p.unit_count} unit
-                    {p.unit_count === 1 ? "" : "s"}
+                    {cityLine || p.county || "Location not on file"}
+                    {p.county && cityLine ? ` · ${p.county} County` : ""}
+                    {` · ${plural(p.unit_count, "unit")}`}
                   </div>
                 </div>
-                {p.current_tenants.length ? (
-                  <span className="status-badge status-badge-signed">
-                    <span className="status-dot" />
-                    Occupied
-                  </span>
-                ) : (
-                  <span className="status-badge">
-                    <span className="status-dot" />
-                    Vacant
-                  </span>
-                )}
-              </div>
 
-              <div className="property-card-rent">
-                {p.current_tenants.length > 0 ? (
-                  <>
-                    <span className="amount">${p.rent.toLocaleString()}</span>
-                    <span className="unit">/ month</span>
-                  </>
-                ) : (
-                  <span className="unit">No rent set — vacant</span>
-                )}
-              </div>
-
-              {p.current_tenants.length > 0 && (
-                <div className="tenant-chip-row">
-                  {p.current_tenants.map((name) => (
-                    <span key={name} className="pill">
-                      {name}
-                    </span>
-                  ))}
+                <div className="property-card-rent">
+                  {occupied ? (
+                    <>
+                      <span className="amount">{money(p.rent)}</span>
+                      <span className="unit">/ month</span>
+                    </>
+                  ) : (
+                    <span className="unit">No rent coming in — vacant</span>
+                  )}
                 </div>
-              )}
 
-              {statusByProperty.has(p.property_id) && (
-                <div className="property-lease-status">
-                  Lease
-                  <StatusBadge status={statusByProperty.get(p.property_id)!} />
-                </div>
-              )}
+                {occupied && (
+                  <div className="tenant-row">
+                    <AvatarStack names={p.current_tenants} size="sm" />
+                    <span className="tenant-row-names">{p.current_tenants.join(", ")}</span>
+                  </div>
+                )}
 
-              {metaItems.length > 0 && (
-                <>
-                  <div className="property-card-divider" />
-                  <div className="property-meta-grid">
+                {row && (
+                  <div className="property-lease-status">
+                    <div className="property-lease-status-top">
+                      <span>Lease</span>
+                      <StatusBadge status={row.status} />
+                    </div>
+                    {row.leaseStart && row.leaseEnd && <TermBar start={row.leaseStart} end={row.leaseEnd} compact />}
+                  </div>
+                )}
+
+                {metaItems.length > 0 && (
+                  <div className="meta-chips">
                     {metaItems.map((item) => (
-                      <div key={item.label} className="property-meta-item">
+                      <span key={item.label} className="meta-chip" title={`${item.label}: ${item.value}`}>
                         {item.icon}
-                        {item.label}: <strong>{item.value}</strong>
-                      </div>
+                        {item.value}
+                      </span>
                     ))}
                   </div>
-                </>
-              )}
+                )}
+              </div>
             </div>
           );
         })}
+        <button type="button" className="property-card-add" onClick={onAddProperty}>
+          <span className="property-card-add-icon">
+            <PlusIcon size={20} />
+          </span>
+          Add a property
+        </button>
       </div>
 
       <div className="section-heading">

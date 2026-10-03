@@ -12,7 +12,7 @@ MODEL = "openai/gpt-4o"
 MAX_PAGES = 3
 MIN_USEFUL_TEXT_LENGTH = 40
 
-# See app/services/agent.py for why this is needed: pydantic-settings reads
+# See app/agents/specialists.py for why this is needed: pydantic-settings reads
 # .env into its own model, not the process environment, but litellm reads
 # OPENAI_API_KEY from os.environ directly. Idempotent alongside agent.py's
 # own bridge - whichever module imports first sets it.

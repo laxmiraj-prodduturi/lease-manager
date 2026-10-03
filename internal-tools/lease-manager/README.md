@@ -6,7 +6,8 @@ Each signed-up owner gets a fully isolated portfolio backed by MongoDB,
 with S3 holding signed lease files.
 
 **Stack:** FastAPI + MongoDB (Motor) + S3 + reportlab · React + TypeScript
-(Vite) · a chat agent on Google ADK driving OpenAI through LiteLLM.
+(Vite) · a Lease Assistant built as a supervisor agent with specialist
+agents (Google ADK, OpenAI through LiteLLM).
 
 ---
 
@@ -51,7 +52,7 @@ assumed:
 | Key in `backend/.env` | Without it |
 |---|---|
 | *(nothing)* | Sign up, properties, tenants, leases, Settings, **and full lease-PDF generation all work** |
-| `OPENAI_API_KEY` | Everything works except the chat widget |
+| `OPENAI_API_KEY` | Everything works except the Lease Assistant (chat) |
 | `S3_BUCKET_NAME` + credentials | Everything works except uploading signed leases/documents |
 | `GOOGLE_PLACES_API_KEY` / `VITE_GOOGLE_PLACES_API_KEY` | Add Property's address autocomplete falls back to manual street/city/state/ZIP entry |
 
@@ -71,10 +72,13 @@ So you can explore the whole core product — including generating a real
    insurance…) and already has sane defaults.
 3. **Add Property** → enter an address. With a Places key you get
    autocomplete; without one, type the parts manually.
-4. **Add a tenant.** Use the chat widget ("add a tenant to 123 Main St") —
-   the agent asks for what it needs and shows a Confirm button before any
-   write. Without an OpenAI key, `POST /api/tenants` does the same thing.
-5. **Generate a lease** — again via chat, or `POST /api/leases/generate`.
+4. **Add a tenant and draft their lease.** Tell the assistant the whole goal
+   ("Jane Doe moves into 123 Main St Nov 1 for a year at $2,400 — set her up
+   and draft her lease"). It works through the steps itself, asks only for
+   what's missing, and every change shows an Approve/Reject card first —
+   nothing is written until you approve. Without an OpenAI key,
+   `POST /api/tenants` and `POST /api/leases/generate` do the same thing.
+5. **Generate a lease** directly, if you didn't above.
 6. **Review & Finish** on that lease fills in anything beyond what was
    collected, then **Download** streams the finished PDF.
 
@@ -133,7 +137,15 @@ backend/
     config.py         All settings, read from .env (pydantic-settings)
     dependencies.py   get_current_owner_id — the only source of "which owner"
     models.py         Pydantic request/response models
-    routers/          auth, properties, tenants, leases, settings, documents, chat
+    routers/          auth, properties, tenants, leases, settings, documents, agent
+    agents/           The Lease Assistant - see docs/agent-architecture-v2.md
+      supervisor.py   The one agent the owner talks to; delegates to specialists
+      specialists.py  Portfolio, Tenant, Lease and Signing agents + their prompts
+      tools/          Every tool, declared once with its effect + approval rule
+      gate.py         Plugin every tool call passes through (approvals, limits, audit)
+      approvals.py    Pending actions; Approve runs the stored arguments directly
+      runtime.py      Runs, event log, continuation after approval, stale-run sweep
+      sessions.py     ADK sessions in MongoDB
     services/
       db.py           MongoDB data layer — every function takes owner_id first
       auth.py         bcrypt hashing + JWT session tokens
@@ -141,7 +153,7 @@ backend/
       lease_pipeline.py    Maps app data + owner template onto lease field tokens
       lease_pdf.py         Renders the full lease package with reportlab
       lease_validation.py  Pre-sign checks surfaced as warnings
-      agent.py        Chat agent; tools are closures bound to one owner_id
+      lease_workflow.py    Review, ready-to-sign gate, SignWell send/sync (shared by routes + agents)
       documents.py    Upload classification/extraction
       places.py       Google Places (New) address lookup
   lease_pipeline/
@@ -151,7 +163,8 @@ backend/
 frontend/src/
   App.tsx             Auth gate + nav
   pages/              Login, Signup, Properties, AddProperty, Settings, LeaseReview
-  components/         ChatWidget, icons
+  components/         ChatWidget (assistant panel), icons
+  lib/agentTranscript.ts  Folds the assistant's event stream into the panel's transcript
   lib/schemaForm.tsx  Schema-driven form rendering shared by Settings + Review
   api/client.ts       Typed API client (cookies included on every request)
 docs/                 Architecture, field classification, lease guidelines
@@ -167,10 +180,17 @@ cd frontend && npx tsc --noEmit   # typecheck
 cd frontend && npm run build      # production build
 ```
 
-**There is no test suite yet.** Changes are verified by running the app.
-If you touch owner scoping in `db.py`, `dependencies.py` or `agent.py`, be
-especially careful — the multi-tenant isolation those files provide has no
-automated regression guard.
+Tests cover the assistant's guarantees (approval gate, owner scoping,
+run-once approvals, session storage, run recovery). They need the local
+MongoDB and use a throwaway database:
+
+```bash
+cd backend && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+```
+
+Owner scoping in `db.py` and `dependencies.py` still has no automated
+regression guard beyond those tests — be especially careful there.
 
 ---
 
@@ -225,9 +245,9 @@ Google surface left is the optional Places API key and `google-adk` — a
 library the chat agent is built on, which calls OpenAI via LiteLLM and no
 Google service.
 
-See `docs/architecture.md` for the chat agent, LLM tool-calling and the
-propose/confirm write gate (it predates the MongoDB/auth conversion and
-says so at the top). See `docs/field-classification.md` for how lease
+See `docs/agent-architecture-v2.md` for the Lease Assistant's design
+(supervisor + specialists, the approval gate, runs and event streaming) and
+`docs/agent-implementation-plan.md` for what was built. See `docs/field-classification.md` for how lease
 fields split across `field_schema.json`, per-owner standing defaults, and
 the sign-ready validation gate.
 
@@ -332,7 +352,12 @@ All routes except `/api/auth/*` require an authenticated session
 | POST   | `/api/settings`             | Save landlord identity + standing policy    |
 | POST   | `/api/documents/analyze`    | Classify + extract fields from an upload    |
 | POST   | `/api/documents/apply`      | Confirm/apply an analyzed document          |
-| POST   | `/api/chat`                 | One chat turn with the lease-manager agent  |
+| POST   | `/api/agent/runs`           | Send the assistant a message; returns a run id |
+| GET    | `/api/agent/runs/{id}/events` | SSE stream of a run's events (resumable)  |
+| GET    | `/api/agent/sessions/{id}/events` | A conversation's full event history   |
+| GET    | `/api/agent/actions?status=pending` | Changes waiting for approval        |
+| POST   | `/api/agent/actions/{id}/approve` | Run a pending change exactly as shown |
+| POST   | `/api/agent/actions/{id}/reject`  | Discard a pending change              |
 
 Interactive docs at http://127.0.0.1:8010/docs while the backend runs.
 

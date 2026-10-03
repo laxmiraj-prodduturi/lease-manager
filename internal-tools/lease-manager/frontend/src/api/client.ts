@@ -35,6 +35,26 @@ export interface Tenant {
   move_in_charges_note: string;
 }
 
+// One entry in an assistant run's event log (see backend app/agents).
+export interface AgentEvent {
+  run_id: string;
+  session_id: string;
+  seq: number;
+  type: string;
+  data: Record<string, any>;
+  ts: string;
+}
+
+export interface PendingAgentAction {
+  action_id: string;
+  session_id: string;
+  tool: string;
+  title: string;
+  summary: Record<string, unknown>;
+  status: string;
+  created_at: string;
+}
+
 export interface InsuranceRecord {
   insurance_id: string;
   property_id: string;
@@ -225,16 +245,26 @@ export const api = {
       body: JSON.stringify({ answers }),
     }),
 
-  chat: (sessionId: string, message: string) =>
-    request<{
-      reply: string;
-      awaiting_upload_lease_id: string | null;
-      draft_download_path: string | null;
-      pending_action: { action_type: string; fields: Record<string, unknown> } | null;
-    }>("/chat", {
+  // The assistant. A run returns straight away; its progress arrives as
+  // events over agentEventsUrl (Server-Sent Events, resumable with ?after).
+  startAgentRun: (sessionId: string, message: string) =>
+    request<{ run_id: string; status: string }>("/agent/runs", {
       method: "POST",
       body: JSON.stringify({ session_id: sessionId, message }),
     }),
+
+  agentEventsUrl: (runId: string, after = 0) => `/api/agent/runs/${runId}/events?after=${after}`,
+
+  agentSessionEvents: (sessionId: string) => request<AgentEvent[]>(`/agent/sessions/${sessionId}/events`),
+
+  pendingAgentActions: (sessionId: string) =>
+    request<PendingAgentAction[]>(`/agent/actions?status=pending&session_id=${encodeURIComponent(sessionId)}`),
+
+  resolveAgentAction: (actionId: string, approve: boolean) =>
+    request<{ action_id: string; status: string; run_id: string }>(
+      `/agent/actions/${actionId}/${approve ? "approve" : "reject"}`,
+      { method: "POST" }
+    ),
 
   uploadSignedLease: async (leaseId: string, file: File): Promise<Lease> => {
     const formData = new FormData();
