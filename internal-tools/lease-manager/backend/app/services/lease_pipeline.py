@@ -489,6 +489,35 @@ def load_field_schema() -> dict:
     return json.loads(FIELD_SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
+def _amount(value) -> float:
+    """'2,660.00' / '$1,000' / 1000 -> float; anything unreadable is 0."""
+    try:
+        return float(str(value if value is not None else "").replace(",", "").replace("$", "").strip() or 0)
+    except ValueError:
+        return 0.0
+
+
+# (amount due, amount received, remaining balance) for each move-in line.
+MOVE_IN_LINES = [
+    ("rent_amount", "rent_payment_received", "rent_balance_due"),
+    ("deposit_amount", "deposit_payment_received", "deposit_balance_due"),
+]
+
+
+def apply_move_in_balances(answers: dict) -> dict:
+    """Recalculates each move-in balance as amount due minus amount
+    received, so it can't go stale when a payment comes in or the rent or
+    deposit changes. The balance is never typed: whatever was saved for it
+    is replaced. Overpayment shows as a zero balance (and is flagged by
+    lease_validation), never as a negative one.
+    """
+    answers = dict(answers)
+    for due_id, received_id, balance_id in MOVE_IN_LINES:
+        balance = max(_amount(answers.get(due_id)) - _amount(answers.get(received_id)), 0.0)
+        answers[balance_id] = _format_money(balance)
+    return answers
+
+
 def merge_answers(defaults: dict, saved: dict) -> dict:
     """Overlays a lease's explicitly-saved review-form answers on top of
     the auto-derived defaults. A saved value of "" or None is treated as

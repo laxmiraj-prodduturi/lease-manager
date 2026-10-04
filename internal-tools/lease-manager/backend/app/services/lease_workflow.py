@@ -11,7 +11,9 @@ import datetime
 from app.services import attachments, audit, db, signwell, storage
 from app.services.lease_pdf import build_pdf
 from app.services.lease_pipeline import (
+    MOVE_IN_LINES,
     MissingTemplateError,
+    apply_move_in_balances,
     build_pipeline_answers,
     housing_provider_signers,
     load_field_schema,
@@ -79,7 +81,8 @@ async def current_answers(owner_id: str, lease: dict) -> tuple[dict, dict, list[
     template = await db.get_standard_template(owner_id)
     owner = await db.get_owner_by_id(owner_id) or {}
     defaults = build_pipeline_answers(template, property_, tenants, lease, owner_email=owner.get("email", ""))
-    return property_, merge_answers(defaults, lease.get("extra_answers") or {}), tenants
+    answers = apply_move_in_balances(merge_answers(defaults, lease.get("extra_answers") or {}))
+    return property_, answers, tenants
 
 
 async def review(owner_id: str, lease_id: str) -> dict:
@@ -95,8 +98,14 @@ async def review(owner_id: str, lease_id: str) -> dict:
     }
 
 
+# Answers that are always calculated (see apply_move_in_balances), so a
+# saved copy would only ever be stale.
+COMPUTED_ANSWERS = {balance_id for _, _, balance_id in MOVE_IN_LINES}
+
+
 async def save_answers(owner_id: str, lease_id: str, answers: dict) -> None:
     await get_lease(owner_id, lease_id)
+    answers = {k: v for k, v in answers.items() if k not in COMPUTED_ANSWERS}
     await db.update_lease_answers(owner_id, lease_id, answers)
 
 

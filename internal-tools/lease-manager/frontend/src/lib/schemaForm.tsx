@@ -128,6 +128,22 @@ export function Field({
     );
   }
 
+  if (field.computed) {
+    return (
+      <div className="form-field">
+        <label htmlFor={field.id}>{field.q}</label>
+        <input
+          id={field.id}
+          type="text"
+          value={typeof value === "string" ? `$${value}` : ""}
+          readOnly
+          tabIndex={-1}
+          className="form-field-computed"
+        />
+      </div>
+    );
+  }
+
   const placeholder = required
     ? "Required"
     : field.default

@@ -55,9 +55,9 @@
       "fields": [
         {"id": "moveIn_payment_method", "q": "Payment method for move-in funds (first month's rent + deposit)?", "type": "choice", "options": [{"value": "check", "label": "Personal check"}, {"value": "money_order", "label": "Money order"}, {"value": "cashiers_check", "label": "Cashier's check"}, {"value": "wire", "label": "Wire / electronic payment"}]},
         {"id": "rent_payment_received", "q": "How much of the first month's rent has been received so far ($)?", "type": "currency", "optional": true},
-        {"id": "rent_balance_due", "q": "Remaining rent balance due before move-in ($)?", "type": "currency", "optional": true},
+        {"id": "rent_balance_due", "q": "Remaining rent balance due before move-in ($) - calculated: rent minus received", "type": "currency", "optional": true, "computed": true},
         {"id": "deposit_payment_received", "q": "How much of the security deposit has been received so far ($)?", "type": "currency", "optional": true},
-        {"id": "deposit_balance_due", "q": "Remaining security deposit balance due before move-in ($)?", "type": "currency", "optional": true}
+        {"id": "deposit_balance_due", "q": "Remaining security deposit balance due before move-in ($) - calculated: deposit minus received", "type": "currency", "optional": true, "computed": true}
       ]
     },
     {

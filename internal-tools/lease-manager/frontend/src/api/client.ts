@@ -101,6 +101,9 @@ export interface FieldDef {
   dependsOn?: Record<string, unknown>;
   // Settings only: optional until this other field is filled in.
   required_with?: string;
+  // Always calculated from other answers (e.g. a move-in balance); shown
+  // read-only.
+  computed?: boolean;
 }
 
 export interface FieldSection {

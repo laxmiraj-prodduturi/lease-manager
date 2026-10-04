@@ -246,3 +246,28 @@ async def test_the_booklet_comes_from_s3_when_configured(monkeypatch):
     attachments._cache.clear()
     assert (await attachments.lease_attachments())[0][:4] == b"%PDF"  # the bundled copy
     attachments._cache.clear()
+
+
+async def test_move_in_balances_follow_payments_received(owner, property_id, household):
+    from app.services.lease_pipeline import apply_move_in_balances
+
+    await db.upsert_standard_template(owner, IDENTITY)
+    ids = [t["tenant_id"] for t in household]
+    lease = await db.create_lease(owner, property_id, ids, "t", 2660, "2026-11-01", "2027-10-31")
+
+    # A $1,000 advance on rent, and the deposit paid in full; the saved
+    # (stale) balances are ignored and not stored.
+    await lease_workflow.save_answers(
+        owner,
+        lease["lease_id"],
+        {"rent_payment_received": "1,000", "deposit_payment_received": "2660", "rent_balance_due": "2,660.00"},
+    )
+    stored = (await db.get_lease(owner, lease["lease_id"]))["extra_answers"]
+    assert "rent_balance_due" not in stored
+
+    review = await lease_workflow.review(owner, lease["lease_id"])
+    assert review["answers"]["rent_balance_due"] == "1,660.00"
+    assert review["answers"]["deposit_balance_due"] == "0.00"
+
+    # Overpaid: zero balance, not negative.
+    assert apply_move_in_balances({"rent_amount": "2,660.00", "rent_payment_received": "3000"})["rent_balance_due"] == "0.00"
