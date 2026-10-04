@@ -16,7 +16,9 @@
 Buyer/Tenant and Seller/Housing Provider have read, understand and acknowledge receipt of a copy of this Fair Housing & Discrimination Advisory.
 Buyer/Tenant _____________________________________________________________ Date _____________________
 Buyer/Tenant _____________________________________________________________ Date _____________________
+@@IF:tenant3_name@@Buyer/Tenant _____________________________________________________________ Date _____________________
+@@IF:tenant4_name@@Buyer/Tenant _____________________________________________________________ Date _____________________
 Seller/Housing Provider _____________________________________________________________ Date _____________________
 Seller/Housing Provider _____________________________________________________________ Date _____________________
 
-@@NOTE@@Note: The "Information on Dampness and Mold for Renters in California" booklet referenced in paragraph 39A of the main Agreement is a standalone CDPH-published informational booklet (not a fillable form) and should be attached separately as required by the 2001 Toxic Mold Protection Act.
+@@NOTE@@Note: The "Information on Dampness and Mold for Renters in California" booklet referenced in paragraph 39A of the main Agreement, published by the California Department of Public Health and required by the 2001 Toxic Mold Protection Act (Health & Safety Code § 26148), is attached as the final pages of this package.

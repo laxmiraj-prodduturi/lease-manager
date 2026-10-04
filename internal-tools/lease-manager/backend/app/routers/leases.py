@@ -60,6 +60,7 @@ async def generate_lease(payload: LeaseGenerateRequest, owner_id: str = Depends(
             payload.lease_start,
             payload.lease_end,
             payload.notes or "",
+            payload.security_deposit,
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -153,3 +154,14 @@ async def upload_signed_lease(
     await db.update_lease_signed(owner_id, lease_id, uri)
 
     return await db.get_lease(owner_id, lease_id)
+
+
+@router.delete("/{lease_id}")
+async def delete_lease(lease_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Deletes a lease record. A lease already out for signature is not
+    voided in SignWell - void it there too if the invites should stop.
+    """
+    try:
+        return await db.delete_lease(owner_id, lease_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))

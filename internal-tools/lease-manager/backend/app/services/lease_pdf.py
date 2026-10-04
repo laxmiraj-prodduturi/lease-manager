@@ -14,6 +14,8 @@ matching how it would print on paper.
 """
 import json
 import re
+
+import pymupdf
 from io import BytesIO
 from pathlib import Path
 
@@ -25,7 +27,16 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as canvas_mod
-from reportlab.platypus import HRFlowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    HRFlowable,
+    KeepTogether,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent.parent / "lease_pipeline"
 TEMPLATES_DIR = PIPELINE_DIR / "templates"
@@ -64,6 +75,8 @@ BOLD_FIELDS = {
     "tenant_names",
     "tenant1_name",
     "tenant2_name",
+    "tenant3_name",
+    "tenant4_name",
     "housing_provider_name",
     "hp1_name",
     "premises_address",
@@ -117,6 +130,10 @@ _FIELD_RE = re.compile(r"\{\{([\w-]+)\}\}")
 # from reflowing - a tag is far wider than it looks, and a signature line
 # with both would wrap onto two lines.
 _SIGTAG_RE = re.compile(r"@@SIGTAG:(\w+):(\d+)@@")
+# A line that only prints when a field has a value, e.g. the signature block
+# for a third tenant: "@@IF:tenant3_name@@(Signature) By ...".
+_IF_LINE_RE = re.compile(r"^@@IF:([\w-]+)@@(.*)$", re.MULTILINE)
+_DROPPED_LINE = "\x00drop\x00"
 
 
 SILENT_BLANK = "_" * 20
@@ -193,6 +210,14 @@ def _is_checked(answers: dict, field_id: str, value: str) -> bool:
 
 
 def _fill_template(text: str, answers: dict, signing_tags: dict[str, str] | None = None) -> str:
+    def if_sub(m: re.Match) -> str:
+        value = answers.get(m.group(1))
+        return m.group(2) if value not in (None, "", [], False) else _DROPPED_LINE
+
+    text = "\n".join(
+        line for line in _IF_LINE_RE.sub(if_sub, text).split("\n") if line != _DROPPED_LINE
+    )
+
     def cb_sub(m: re.Match) -> str:
         return "☑" if _is_checked(answers, m.group(1), m.group(2)) else "☐"
 
@@ -227,6 +252,53 @@ def fill_all_templates(answers: dict, signing_tags: dict[str, str] | None = None
     }
 
 
+def _signature_addendum(answers: dict) -> str | None:
+    """The Additional Signature Addendum, in the same template markup as the
+    files in TEMPLATES_DIR, for signers beyond the form's two blocks per
+    side - or None when everyone fits on the form.
+
+    Built here rather than kept as a template file because its length
+    depends on how many people sign. Each signer's slot is the same one
+    signwell.plan_signing builds tags for, so on a signing copy their lines
+    become real SignWell fields like everyone else's.
+    """
+    signers = answers.get("additional_signers") or []
+    if not signers:
+        return None
+
+    def plain(text: str) -> str:
+        # A name is printed as-is; strip anything the template filler would
+        # otherwise read as markup.
+        for token in ("{{", "}}", "[[", "]]", "@@"):
+            text = text.replace(token, "")
+        return text
+
+    lines = [
+        "@@TITLE@@ADDITIONAL SIGNATURE ADDENDUM",
+        "@@SUB@@Addendum to the Residential Lease or Month-to-Month Rental Agreement",
+        "",
+        "This Additional Signature Addendum is part of the Residential Lease or Month-to-Month Rental "
+        'Agreement ("Agreement"), dated {{agreement_date}}, on property known as {{premises_address}}, '
+        'in which {{tenant_names}} is referred to as "Tenant" and {{housing_provider_name}} is referred '
+        'to as "Housing Provider".',
+        "",
+        "Each person signing below is a party to the Agreement, and to every addendum and disclosure "
+        "incorporated in it, in the capacity shown, with the same rights and obligations as if they had "
+        "signed each of those documents in its own signature block. Each Tenant signing below is jointly "
+        "and severally liable with every other Tenant for all obligations under the Agreement. By signing, "
+        "each person acknowledges having received and reviewed every page of the Agreement and its addenda.",
+        "",
+    ]
+    for signer in signers:
+        slot, role, printed = signer["slot"], plain(signer["role"]), plain(signer["printed"])
+        lines += [
+            f"{role} (Signature) @@SIGTAG:{slot}_sig:61@@ Date @@SIGTAG:{slot}_date:21@@",
+            f"Printed name of {role}: {printed}",
+            "",
+        ]
+    return "\n".join(lines)
+
+
 def _patch_additional_provisions(main_txt: str, notes: str) -> str:
     if not notes:
         return main_txt
@@ -255,17 +327,64 @@ def _xml_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _line_to_markup(line: str) -> str:
+# Checkboxes as they print. A ticked box is a solid navy square with a white
+# tick, and an unticked one is drawn lighter, so the options that apply can
+# be picked out of a page at a glance.
+CHECKED_MARKUP = (
+    f'<font name="{FONT_BOLD}" color="#FFFFFF" backColor="{NAVY_HEX}">&#160;&#10004;&#160;</font>'
+)
+UNCHECKED_MARKUP = '<font color="#8C8C8C">&#9744;</font>'
+
+# Where the words of a ticked option end: the next box, a clause break, or
+# a sentence end. "☑ money order, ☑ cashier's check" bolds just each option.
+_OPTION_END_RE = re.compile(r"[,;:(]|\.(?:\s|$)|\s(?:or|OR)\s|$")
+# A leading enumerator ("1. ", "B. ") is the option's number, not its words.
+_ENUMERATOR_RE = re.compile(r"^(\s*(?:\d+|[A-Z])\.\s+)")
+
+
+def _bold_option(text: str) -> str:
+    """Markup for the text right after a ticked box, with the option's own
+    words in bold and the rest of the sentence as normal copy.
+    """
+    lead = text[: len(text) - len(text.lstrip())]
+    text = text[len(lead):]
+    m = _ENUMERATOR_RE.match(text)
+    if m:
+        lead, text = lead + m.group(1), text[m.end():]
+    end = _OPTION_END_RE.search(text).start()
+    option, rest = text[:end], text[end:]
+    stripped = option.rstrip()
+    trailing = option[len(stripped):]
+    if not stripped.strip():
+        return _xml_escape(lead + text)
+    return f"{_xml_escape(lead)}<b>{_xml_escape(stripped)}</b>{_xml_escape(trailing + rest)}"
+
+
+def _line_to_markup(line: str, after_checked: bool = False) -> str:
+    """`after_checked`: the line follows a ticked box (one drawn as the
+    line's own prefix), so its opening option words are bolded.
+    """
     parts = _RUN_SPLIT_RE.split(line)
     out = []
     for part in parts:
         if part == "":
             continue
+        if after_checked and part not in ("☐", "☑") and not re.fullmatch(r"_{3,}", part) and part[0] not in (
+            BOLD_START,
+            WHITE_START,
+        ):
+            after_checked = False
+            out.append(_bold_option(part))
+            continue
+        after_checked = False
         if re.fullmatch(r"_{3,}", part):
             n = min(len(part), 30)
             out.append(f"<u>{chr(0xA0) * n}</u>")
-        elif part in ("☐", "☑"):
-            out.append(part)
+        elif part == "☑":
+            out.append(CHECKED_MARKUP)
+            after_checked = True
+        elif part == "☐":
+            out.append(UNCHECKED_MARKUP)
         elif part.startswith(BOLD_START) and part.endswith(BOLD_END):
             out.append(f"<b>{_xml_escape(part[1:-1])}</b>")
         elif part.startswith(WHITE_START) and part.endswith(WHITE_END):
@@ -485,10 +604,49 @@ def _warning_banner(issues: list[str], styles: dict) -> Table:
     return table
 
 
+# A signature block - "Tenant (Signature) ___ Date ___" lines and the
+# printed-name/contact lines under a signature - is kept on one page, so
+# nobody signs a block that starts at the foot of one page and ends on the
+# next.
+_SIGNATURE_START = ("Buyer/Tenant", "Seller/Housing Provider")
+_SIGNATURE_CONTINUES = ("Printed name of", "☐ Printed Name of Legally", "Address ", "Telephone ")
+
+
+def _is_signature_line(line: str, in_block: bool) -> bool:
+    if "(Signature)" in line or line.startswith(_SIGNATURE_START):
+        return True
+    return in_block and line.startswith(_SIGNATURE_CONTINUES)
+
+
+def _keep_signature_blocks_together(flowables: list, marks: list[tuple[int, bool]]) -> list:
+    """`marks` is (index of a line's first flowable, is a signature line)
+    per source line; runs of signature lines are wrapped in KeepTogether.
+    """
+    out: list = []
+    bounds = [m[0] for m in marks] + [len(flowables)]
+    run: list = []
+    for i, (_, is_sig) in enumerate(marks):
+        chunk = flowables[bounds[i] : bounds[i + 1]]
+        if is_sig:
+            run.extend(chunk)
+            continue
+        if run:
+            out.append(KeepTogether(run))
+            run = []
+        out.extend(chunk)
+    if run:
+        out.append(KeepTogether(run))
+    return out
+
+
 def _build_flowables(text: str, answers: dict, styles: dict) -> list:
     flowables = []
+    marks: list[tuple[int, bool]] = []
+    in_signature = False
     for raw_line in text.split("\n"):
         line = raw_line
+        in_signature = line.strip() != "" and _is_signature_line(line, in_signature)
+        marks.append((len(flowables), in_signature))
         if line.strip() == "":
             flowables.append(Spacer(1, 5))
             continue
@@ -530,16 +688,21 @@ def _build_flowables(text: str, answers: dict, styles: dict) -> list:
 
         cls = _classify_indent(line)
         if cls:
-            cb_prefix = "☑  " if cls["checkbox"] == "checked" else "☐  " if cls["checkbox"] == "unchecked" else ""
-            label = f"{cls['label']}  " if cls["label"] else ""
-            body_markup = _line_to_markup(cls["body"])
+            checked = cls["checkbox"] == "checked"
+            cb_prefix = (
+                f"{CHECKED_MARKUP}  " if checked else f"{UNCHECKED_MARKUP}  " if cls["checkbox"] == "unchecked" else ""
+            )
+            label = cls["label"]
+            if label:
+                label = f"<b>{_xml_escape(label)}</b>  " if checked else f"{_xml_escape(label)}  "
+            body_markup = _line_to_markup(cls["body"], after_checked=checked)
             markup = f"{cb_prefix}{label}{body_markup}"
             flowables.append(Paragraph(markup, _list_style(styles, cls["level"])))
             continue
 
         flowables.append(Paragraph(_line_to_markup(line), styles["body"]))
 
-    return flowables
+    return _keep_signature_blocks_together(flowables, marks)
 
 
 # ---------------------------------------------------------------------------
@@ -547,32 +710,36 @@ def _build_flowables(text: str, answers: dict, styles: dict) -> list:
 # ---------------------------------------------------------------------------
 
 
-def _initials_segments(
-    tenant_tags: list[str], hp_tags: list[str], tenant_slots: int
-) -> list[tuple[str, bool]]:
-    """The footer initials line, as (text, is_invisible_tag) segments.
+# More tenants than this and their initials (with the owners') no longer fit
+# on one footer line, so tenants and owners each get a row of their own.
+ONE_ROW_TENANT_SLOTS = 2
 
-    On an ordinary draft this is the printed form's blank initial slots. On a
-    copy going out for signature each slot becomes a real SignWell initials
+
+def _initials_rows(
+    tenant_tags: list[str], hp_tags: list[str], tenant_slots: int
+) -> list[list[tuple[str, bool]]]:
+    """The footer initials, as rows of (text, is_invisible_tag) segments.
+
+    On an ordinary draft these are the printed form's blank initial slots. On
+    a copy going out for signature each slot becomes a real SignWell initials
     field instead, so every page is actually initialled rather than just
     looking like it should be.
     """
-    segments: list[tuple[str, bool]] = [("Tenant's Initials", False)]
-    if tenant_tags:
-        for tag in tenant_tags:
-            segments.append((" ", False))
-            segments.append((tag, True))
-    else:
-        segments.append((" ____ " * max(1, tenant_slots), False))
+    def slots(label: str, tags: list[str], blanks: int) -> list[tuple[str, bool]]:
+        segments: list[tuple[str, bool]] = [(label, False)]
+        if tags:
+            for tag in tags:
+                segments.append((" ", False))
+                segments.append((tag, True))
+        else:
+            segments.append((" ____ " * blanks, False))
+        return segments
 
-    segments.append(("   /   Housing Provider's Initials", False))
-    if hp_tags:
-        for tag in hp_tags:
-            segments.append((" ", False))
-            segments.append((tag, True))
-    else:
-        segments.append((" ____ " * 2, False))
-    return segments
+    tenants = slots("Tenant's Initials", tenant_tags, max(1, tenant_slots))
+    owners = slots("Housing Provider's Initials", hp_tags, 2)
+    if tenant_slots > ONE_ROW_TENANT_SLOTS:
+        return [tenants, owners]
+    return [tenants + [("   /   ", False)] + owners]
 
 
 def _make_canvas_class(
@@ -619,14 +786,15 @@ def _make_canvas_class(
             # labels with invisible white text tags on the same line, and
             # each segment has to start where the previous one ended.
             self.setFont(FONT, 7)
-            x = margin
-            y = 0.74 * inch
-            for text, is_tag in _initials_segments(
-                tenant_initial_tags or [], hp_initial_tags or [], tenant_slots
-            ):
-                self.setFillColor(colors.white if is_tag else GRAY)
-                self.drawString(x, y, text)
-                x += pdfmetrics.stringWidth(text, FONT, 7)
+            rows = _initials_rows(tenant_initial_tags or [], hp_initial_tags or [], tenant_slots)
+            # Rows stack upward from the line just above the footer rule.
+            for row_index, row in enumerate(rows):
+                x = margin
+                y = (0.74 + 0.16 * (len(rows) - 1 - row_index)) * inch
+                for text, is_tag in row:
+                    self.setFillColor(colors.white if is_tag else GRAY)
+                    self.drawString(x, y, text)
+                    x += pdfmetrics.stringWidth(text, FONT, 7)
             self.setFillColor(GRAY)
 
             footer_text = f"{FOOTER_LABEL}   |   Page {self._pageNumber} of {total}"
@@ -648,39 +816,50 @@ def build_pdf(
     agreement_date_display: str,
     issues: list[str] | None = None,
     signing_tags: dict[str, str] | None = None,
+    appendix: list[bytes] | None = None,
 ) -> bytes:
-    """`signing_tags` maps a template @@SIGTAG:name@@ anchor to a SignWell
+    """`appendix` is finished PDFs (e.g. the CDPH mold booklet) appended
+    after the lease and its addenda, so the package is one document.
+
+    `signing_tags` maps a template @@SIGTAG:name@@ anchor to a SignWell
     text tag. Omit it for an ordinary draft; pass it only for the copy being
     uploaded to SignWell.
     """
     _register_fonts()
     filled = fill_all_templates(answers, signing_tags)
     filled["main.tpl.txt"] = _patch_additional_provisions(filled["main.tpl.txt"], notes)
+    documents = list(TEMPLATE_FILES)
+    addendum = _signature_addendum(answers)
+    if addendum:
+        filled["signature_addendum"] = _fill_template(addendum, answers, signing_tags)
+        documents.append("signature_addendum")
 
     styles = _styles()
     flowables = []
     if issues:
         flowables.append(_warning_banner(issues, styles))
         flowables.append(Spacer(1, 10))
-    for i, name in enumerate(TEMPLATE_FILES):
+    for i, name in enumerate(documents):
         if i > 0:
             flowables.append(PageBreak())
         flowables.extend(_build_flowables(filled[name], answers, styles))
+
+    # One initials slot per tenant who actually signs this lease - a slot
+    # for a co-tenant who doesn't exist would block completion forever.
+    tenant_slots = sum(1 for n in range(1, 5) if str(answers.get(f"tenant{n}_name") or "").strip()) or 1
+    two_rows = tenant_slots > ONE_ROW_TENANT_SLOTS
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
         pagesize=LETTER,
         topMargin=0.9 * inch,
-        bottomMargin=0.8 * inch,
+        # A second initials row needs room above the footer.
+        bottomMargin=(0.96 if two_rows else 0.8) * inch,
         leftMargin=0.75 * inch,
         rightMargin=0.75 * inch,
         title="Residential Lease Agreement",
     )
-    # One initials slot per tenant who actually signs this lease.
-    tenant_slots = 2 if str(answers.get("tenant2_name") or "").strip() else 1
-    # Only slots this lease actually uses get an initials field - a second
-    # co-tenant who doesn't exist would otherwise block completion forever.
     tags = signing_tags or {}
     doc.build(
         flowables,
@@ -689,9 +868,26 @@ def build_pdf(
             agreement_date_display,
             tenant_slots,
             tenant_initial_tags=[
-                tags[k] for k in ("tenant1_initial", "tenant2_initial") if k in tags
+                tags[f"tenant{n}_initial"] for n in range(1, tenant_slots + 1) if f"tenant{n}_initial" in tags
             ],
             hp_initial_tags=[tags[k] for k in ("hp1_initial", "hp2_initial") if k in tags],
         ),
     )
-    return buffer.getvalue()
+    return _append_pdfs(buffer.getvalue(), appendix or [])
+
+
+def _append_pdfs(package: bytes, appendix: list[bytes]) -> bytes:
+    """The lease package with each appendix PDF's pages added at the end,
+    exactly as published - they keep their own page numbering and carry no
+    initials or signature fields.
+    """
+    if not appendix:
+        return package
+    merged = pymupdf.open(stream=package, filetype="pdf")
+    for pdf in appendix:
+        with pymupdf.open(stream=pdf, filetype="pdf") as extra:
+            merged.insert_pdf(extra)
+    try:
+        return merged.tobytes(garbage=3, deflate=True)
+    finally:
+        merged.close()

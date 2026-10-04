@@ -12,6 +12,7 @@ import json
 from pydantic import ValidationError
 
 from app.agents import registry, runctx, store
+from app.services import audit
 
 
 def _idempotency_key(session_id: str, tool: str, args: dict) -> str:
@@ -84,7 +85,10 @@ async def execute(action: dict, run: runctx.RunContext) -> dict:
         if spec is None:
             raise LookupError(f"Tool {action['tool']} no longer exists")
         args = spec.validate(action["args"])
-        result = await spec.fn(registry.ToolCtx(owner_id=owner_id, run=run), args)
+        # Whatever this writes is the assistant's doing, on the owner's
+        # approval - the audit log links it back to this chat.
+        with audit.acting_as("assistant", session_id=run.session_id, run_id=run.run_id, action_id=action_id):
+            result = await spec.fn(registry.ToolCtx(owner_id=owner_id, run=run), args)
     except (ValidationError, LookupError, ValueError) as e:
         result = {"error": str(e)}
     except Exception as e:  # noqa: BLE001 - recorded on the action, never lost

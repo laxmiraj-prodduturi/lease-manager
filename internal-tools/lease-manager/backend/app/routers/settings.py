@@ -36,6 +36,13 @@ TEMPLATE_SCHEMA_SECTIONS = {
     "addenda_common",
 }
 
+# An optional identity field that becomes required once another one is
+# filled in: a signer's invite has nowhere to go without their own email.
+REQUIRED_WITH = {
+    "landlord_signing_email_2": "landlord_trustee_2",
+    "landlord_signing_email_3": "landlord_trustee_3",
+}
+
 # Ordered as they should appear in the form. Anything in
 # ADDITIONAL_LANDLORD_NAME_FIELDS is optional - a single-owner property
 # leaves names 2 and 3 blank and they're dropped from the lease entirely.
@@ -47,10 +54,15 @@ IDENTITY_LABELS = {
     "landlord_short_name": "Short landlord name (for \"payable to\" lines)",
     "landlord_address": "Landlord mailing address",
     "landlord_phone": "Landlord phone number",
-    "landlord_trustee_1": "Signer's printed name (e.g. a trustee or the owner)",
-    "landlord_trustee_2": "Second signer's printed name, if two people sign",
-    "landlord_signer_title": "Signer's title as it prints next to their name (default: Trustee)",
-    "landlord_signing_email": "Landlord email for signature requests (defaults to your login email)",
+    # Every signer listed here is invited to sign each lease. Signers 1-2
+    # sign on the form itself, signer 3 on the Additional Signature Addendum.
+    "landlord_trustee_1": "Signer 1's printed name (e.g. a trustee or an owner)",
+    "landlord_signing_email": "Signer 1's email for signature requests (defaults to your login email)",
+    "landlord_trustee_2": "Signer 2's printed name, if another owner or trustee signs too",
+    "landlord_signing_email_2": "Signer 2's email for signature requests (required if signer 2 is set)",
+    "landlord_trustee_3": "Signer 3's printed name, if a third owner or trustee signs",
+    "landlord_signing_email_3": "Signer 3's email for signature requests (required if signer 3 is set)",
+    "landlord_signer_title": "Signers' title as it prints next to their names (default: Trustee for a trust/LLC)",
     "landlord_address_street": "Signature-block street address (defaults to the mailing address above)",
     "landlord_address_city": "Signature-block city",
     "landlord_address_state": "Signature-block state",
@@ -84,6 +96,7 @@ async def get_settings(owner_id: str = Depends(get_current_owner_id)):
             # Drives the * marker and the "required" hint in the form; only
             # IDENTITY_FIELDS actually block lease generation when blank.
             "optional": field_id not in IDENTITY_FIELDS,
+            **({"required_with": REQUIRED_WITH[field_id]} if field_id in REQUIRED_WITH else {}),
         }
         for field_id, label in IDENTITY_LABELS.items()
     ]

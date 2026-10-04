@@ -73,9 +73,9 @@ export function buildLeaseRows(leases: Lease[], tenants: Tenant[]): LeaseRow[] {
       propertyId: group[0].property_id,
       tenantIds: group.map((t) => t.tenant_id),
       tenantNames: group.map((t) => t.name),
-      // Co-tenants are jointly liable for one rent, so the row shows the
-      // combined amount - matching how Property.rent is computed.
-      rent: group.reduce((sum, t) => sum + t.rent, 0),
+      // Co-tenants share one rent for the home and each records it in
+      // full, so it's not added up - matching how Property.rent is computed.
+      rent: Math.max(...group.map((t) => t.rent)),
       leaseStart: group[0].lease_start,
       leaseEnd: group[0].lease_end,
     });

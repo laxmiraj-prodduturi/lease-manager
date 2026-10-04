@@ -15,6 +15,9 @@ index on (owner_id, slug).
 Every function returns plain JSON-safe dicts shaped exactly like sheets.py
 did (no bson types, no _id), so app/models.py's response models and the
 routers need no changes beyond await/async.
+
+Every function that changes business data also writes an entry to the
+audit log (app/services/audit.py), so the history can't miss a write path.
 """
 import uuid
 from datetime import date, datetime, timezone
@@ -24,6 +27,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ReturnDocument
 
 from app.config import settings
+from app.services import audit
 
 _client: AsyncIOMotorClient | None = None
 
@@ -56,6 +60,18 @@ def _strip(doc: dict | None) -> dict | None:
     doc.pop("_id", None)
     doc.pop("owner_id", None)
     return doc
+
+
+def _money(amount) -> str:
+    try:
+        return f"${float(amount):,.0f}"
+    except (TypeError, ValueError):
+        return str(amount)
+
+
+def _field_list(fields) -> str:
+    names = [f.replace("_", " ") for f in fields]
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
 async def init_indexes() -> None:
@@ -110,11 +126,17 @@ async def get_standard_template(owner_id: str) -> dict | None:
 
 
 async def upsert_standard_template(owner_id: str, fields: dict) -> dict:
-    await _db().standard_templates.update_one(
+    before = await _db().standard_templates.find_one_and_update(
         {"owner_id": _oid(owner_id)},
         {"$set": fields, "$currentDate": {"updated_at": True}},
         upsert=True,
+        return_document=ReturnDocument.BEFORE,
     )
+    changed = audit.changes(before or {}, fields, fields.keys())
+    if changed:
+        await audit.record(
+            owner_id, "settings.updated", f"Lease defaults updated: {_field_list(changed)}", details=changed
+        )
     return await get_standard_template(owner_id)
 
 
@@ -123,34 +145,87 @@ async def upsert_standard_template(owner_id: str, fields: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
-async def _property_stats(owner_id: str) -> tuple[dict[str, list[str]], dict[str, float]]:
-    """(active tenant names, summed active rent) per property_id.
+# How far along a lease is; a tenant's current lease is their furthest-along
+# one (a signed lease outranks a newer draft that was never sent).
+LEASE_STATUS_RANK = {"draft": 1, "final": 2, "out_for_signature": 3, "signed": 4}
 
-    Property.rent and Property.current_tenants aren't stored - rent is a per
-    tenant field now - so they're derived here, in one place, for both the
-    list and single-property reads.
+
+def households(tenants: list[dict], leases: list[dict]) -> list[dict]:
+    """The homes currently being rented: one entry per group of active
+    tenants renting together, with that home's rent and deposit.
+
+    Rent and deposit belong to the home, not to each person: co-tenants
+    share one rent and one deposit, so they're never added up per tenant.
+    A household on a lease takes the lease's figures. Tenants not on a
+    lease yet group by property and term (as the Leases table does), and
+    each records the home's amounts, so the group takes the highest.
     """
-    tenants = await _db().tenants.find({"owner_id": _oid(owner_id)}).to_list(length=None)
-    names: dict[str, list[str]] = {}
-    rent: dict[str, float] = {}
+    current: dict[str, dict] = {}
+    for lease in leases:
+        rank = (LEASE_STATUS_RANK.get(lease.get("status"), 0), lease.get("lease_start", ""))
+        for tid in lease.get("tenant_ids", []):
+            held = current.get(tid)
+            if held is None or rank > held["rank"]:
+                current[tid] = {"rank": rank, "lease": lease}
+
+    groups: dict[str, dict] = {}
     for t in tenants:
-        if t.get("status") == "active":
-            names.setdefault(t["property_id"], []).append(t["name"])
-            rent[t["property_id"]] = rent.get(t["property_id"], 0) + t.get("rent", 0)
-    return names, rent
+        if t.get("status") != "active":
+            continue
+        lease = current.get(t["tenant_id"], {}).get("lease")
+        key = f"lease:{lease['lease_id']}" if lease else f"{t['property_id']}|{t.get('lease_start')}|{t.get('lease_end')}"
+        group = groups.setdefault(key, {"property_id": t["property_id"], "lease": lease, "tenants": []})
+        group["tenants"].append(t)
+
+    homes = []
+    for group in groups.values():
+        lease, members = group["lease"], group["tenants"]
+        rent = max(float(t.get("rent") or 0) for t in members)
+        deposit = max(float(t.get("security_deposit") or 0) for t in members)
+        if lease:
+            rent = float(lease.get("rent") or 0)
+            # Leases from before the deposit moved onto the lease have none
+            # stored; the tenants' recorded figure still applies to them.
+            deposit = float(lease.get("security_deposit") or 0) or deposit
+        homes.append(
+            {
+                "property_id": group["property_id"],
+                "lease_id": lease["lease_id"] if lease else None,
+                "tenant_names": [t["name"] for t in members],
+                "rent": rent,
+                "deposit": deposit,
+            }
+        )
+    return homes
+
+
+async def _property_stats(owner_id: str) -> dict[str, dict]:
+    """{property_id: {current_tenants, rent, deposits_held}} for every
+    property with active tenants.
+
+    None of these are stored on the property, so they're derived here, in
+    one place, for both the list and single-property reads.
+    """
+    oid = _oid(owner_id)
+    tenants = await _db().tenants.find({"owner_id": oid}).to_list(length=None)
+    leases = await _db().leases.find({"owner_id": oid}).to_list(length=None)
+    stats: dict[str, dict] = {}
+    for home in households(tenants, leases):
+        entry = stats.setdefault(home["property_id"], {"current_tenants": [], "rent": 0.0, "deposits_held": 0.0})
+        entry["current_tenants"] += home["tenant_names"]
+        entry["rent"] += home["rent"]
+        entry["deposits_held"] += home["deposit"]
+    return stats
+
+
+def _with_stats(doc: dict, stats: dict[str, dict]) -> dict:
+    return {**doc, **stats.get(doc["property_id"], {"current_tenants": [], "rent": 0, "deposits_held": 0})}
 
 
 async def list_properties(owner_id: str) -> list[dict]:
     properties = await _db().properties.find({"owner_id": _oid(owner_id)}).to_list(length=None)
-    names, rent = await _property_stats(owner_id)
-    return [
-        {
-            **_strip(p),
-            "current_tenants": names.get(p["property_id"], []),
-            "rent": rent.get(p["property_id"], 0),
-        }
-        for p in properties
-    ]
+    stats = await _property_stats(owner_id)
+    return [_with_stats(_strip(p), stats) for p in properties]
 
 
 async def get_property(owner_id: str, property_id: str) -> dict | None:
@@ -170,12 +245,7 @@ async def get_property_detail(owner_id: str, property_id: str) -> dict | None:
     doc = await get_property(owner_id, property_id)
     if doc is None:
         return None
-    names, rent = await _property_stats(owner_id)
-    return {
-        **doc,
-        "current_tenants": names.get(property_id, []),
-        "rent": rent.get(property_id, 0),
-    }
+    return _with_stats(doc, await _property_stats(owner_id))
 
 
 def format_address(street: str, city: str, state: str, postal_code: str) -> str:
@@ -210,9 +280,12 @@ async def add_property(owner_id: str, fields: dict) -> dict:
         "key_replacement_fee": fields.get("key_replacement_fee", ""),
     }
     await _db().properties.insert_one({**row, "owner_id": _oid(owner_id)})
+    await audit.record(
+        owner_id, "property.added", f"Property added: {row['address']}", property_ids=[property_id], details=row
+    )
     # A freshly created property has no tenants yet, so rent (now derived
     # from active tenants - see list_properties) is always 0 here.
-    return {**row, "current_tenants": [], "rent": 0}
+    return {**row, "current_tenants": [], "rent": 0, "deposits_held": 0}
 
 
 # ---------------------------------------------------------------------------
@@ -281,22 +354,34 @@ async def update_tenant(owner_id: str, tenant_id: str, fields: dict) -> dict:
     if "property_id" in updates and await get_property(owner_id, updates["property_id"]) is None:
         raise ValueError(f"No property found with id {updates['property_id']}")
 
-    doc = await _db().tenants.find_one_and_update(
+    before = await _db().tenants.find_one_and_update(
         {"owner_id": _oid(owner_id), "tenant_id": tenant_id},
         {"$set": updates},
-        return_document=ReturnDocument.AFTER,
+        return_document=ReturnDocument.BEFORE,
     )
-    if doc is None:
+    if before is None:
         raise LookupError(f"No tenant found with id {tenant_id}")
-    return _strip(doc)
+    after = {**before, **updates}
+    changed = audit.changes(before, after, updates.keys())
+    if changed:
+        await audit.record(
+            owner_id,
+            "tenant.updated",
+            f"{after['name']} updated: {_field_list(changed)}",
+            # Both properties, if the tenant moved, so it shows on each.
+            property_ids=[before["property_id"], after["property_id"]],
+            tenant_ids=[tenant_id],
+            details=changed,
+        )
+    return _strip(after)
 
 
 async def add_tenant(owner_id: str, tenant: dict) -> dict:
     row = {
         "tenant_id": _new_id("ten"),
         "name": tenant["name"],
-        "email": tenant["email"],
-        "phone": tenant["phone"],
+        "email": tenant.get("email", ""),
+        "phone": tenant.get("phone", ""),
         "property_id": tenant["property_id"],
         "rent": tenant.get("rent", 0),
         "lease_start": tenant["lease_start"],
@@ -308,6 +393,14 @@ async def add_tenant(owner_id: str, tenant: dict) -> dict:
         "move_in_charges_note": tenant.get("move_in_charges_note", ""),
     }
     await _db().tenants.insert_one({**row, "owner_id": _oid(owner_id)})
+    await audit.record(
+        owner_id,
+        "tenant.added",
+        f"Tenant added: {row['name']} · {_money(row['rent'])}/mo · {row['lease_start']} to {row['lease_end']}",
+        property_ids=[row["property_id"]],
+        tenant_ids=[row["tenant_id"]],
+        details=row,
+    )
     return row
 
 
@@ -335,11 +428,13 @@ async def add_lease(
     lease_start: str,
     lease_end: str,
     notes: str = "",
+    security_deposit: float = 0,
 ) -> dict:
     """One lease document covering every tenant named on it. Co-tenants
     sign a single agreement (jointly and severally liable for the whole
     rent); issuing them separate leases for the same premises would read
-    as either duplicate rent obligations or contradictory terms.
+    as either duplicate rent obligations or contradictory terms. So the
+    rent and deposit are the home's, held here on the lease.
     """
     row = {
         "lease_id": _new_id("lease"),
@@ -350,12 +445,22 @@ async def add_lease(
         "signed_doc_link": "",
         "status": "draft",
         "rent": rent,
+        "security_deposit": security_deposit,
         "lease_start": lease_start,
         "lease_end": lease_end,
         "notes": notes,
         "extra_answers": {},
     }
     await _db().leases.insert_one({**row, "owner_id": _oid(owner_id)})
+    await audit.record(
+        owner_id,
+        "lease.created",
+        f"Lease drafted · {_money(rent)}/mo · {lease_start} to {lease_end}",
+        property_ids=[property_id],
+        tenant_ids=row["tenant_ids"],
+        lease_id=row["lease_id"],
+        details={k: row[k] for k in ("template_used", "rent", "security_deposit", "lease_start", "lease_end", "notes")},
+    )
     return row
 
 
@@ -368,6 +473,7 @@ async def create_lease(
     lease_start: str,
     lease_end: str,
     notes: str = "",
+    security_deposit: float | None = None,
 ) -> dict:
     """Validates the property/tenants exist for this owner, then creates a
     single lease naming all of them. Raises LookupError if the property or
@@ -384,18 +490,50 @@ async def create_lease(
     # listed first, rather than whatever order Mongo returned.
     found = {t["tenant_id"] for t in tenants}
     ordered = [tid for tid in tenant_ids if tid in found]
+    if security_deposit is None:
+        # Each co-tenant records the home's deposit, so it's not added up.
+        security_deposit = max(float(t.get("security_deposit") or 0) for t in tenants)
     return await add_lease(
-        owner_id, ordered, property_id, template_used, rent, lease_start, lease_end, notes
+        owner_id, ordered, property_id, template_used, rent, lease_start, lease_end, notes, security_deposit
+    )
+
+
+async def _update_lease(owner_id: str, lease_id: str, updates: dict) -> dict:
+    """Applies one $set to a lease and returns the document as it was
+    before, which is what its audit entry needs (the old status, the
+    property and tenants the lease belongs to).
+    """
+    before = await _db().leases.find_one_and_update(
+        {"owner_id": _oid(owner_id), "lease_id": lease_id},
+        {"$set": updates},
+        return_document=ReturnDocument.BEFORE,
+    )
+    if before is None:
+        raise ValueError(f"Lease {lease_id} not found")
+    return before
+
+
+async def _record_lease(owner_id: str, lease: dict, action: str, summary: str, details: dict) -> None:
+    await audit.record(
+        owner_id,
+        action,
+        summary,
+        property_ids=[lease.get("property_id")],
+        tenant_ids=lease.get("tenant_ids", []),
+        lease_id=lease["lease_id"],
+        details=details,
     )
 
 
 async def update_lease_signed(owner_id: str, lease_id: str, signed_doc_link: str) -> None:
-    result = await _db().leases.update_one(
-        {"owner_id": _oid(owner_id), "lease_id": lease_id},
-        {"$set": {"signed_doc_link": signed_doc_link, "status": "signed"}},
+    before = await _update_lease(owner_id, lease_id, {"signed_doc_link": signed_doc_link, "status": "signed"})
+    await _record_lease(
+        owner_id,
+        before,
+        "lease.signed",
+        "Lease signed",
+        {"status": {"from": before.get("status"), "to": "signed"}, "signed_doc_link": signed_doc_link},
     )
-    if result.matched_count == 0:
-        raise ValueError(f"Lease {lease_id} not found")
 
 
 async def update_lease_sent_for_signature(
@@ -406,19 +544,24 @@ async def update_lease_sent_for_signature(
     the completed-PDF fetch hang off, so it's written in the same update as
     the status - a lease can never be out_for_signature without one.
     """
-    result = await _db().leases.update_one(
-        {"owner_id": _oid(owner_id), "lease_id": lease_id},
+    before = await _update_lease(
+        owner_id,
+        lease_id,
         {
-            "$set": {
-                "signwell_document_id": document_id,
-                "signature_recipients": recipients,
-                "signature_sent_at": sent_at,
-                "status": "out_for_signature",
-            }
+            "signwell_document_id": document_id,
+            "signature_recipients": recipients,
+            "signature_sent_at": sent_at,
+            "status": "out_for_signature",
         },
     )
-    if result.matched_count == 0:
-        raise ValueError(f"Lease {lease_id} not found")
+    sent_to = [{k: r.get(k) for k in ("name", "email")} for r in recipients]
+    await _record_lease(
+        owner_id,
+        before,
+        "lease.sent_for_signature",
+        "Lease sent for signature to " + ", ".join(r["name"] or r["email"] or "?" for r in sent_to),
+        {"document_id": document_id, "recipients": sent_to},
+    )
 
 
 async def update_lease_signature_progress(
@@ -447,11 +590,16 @@ async def list_leases_awaiting_signature(owner_id: str) -> list[dict]:
 
 
 async def update_lease_status(owner_id: str, lease_id: str, status: str) -> None:
-    result = await _db().leases.update_one(
-        {"owner_id": _oid(owner_id), "lease_id": lease_id}, {"$set": {"status": status}}
-    )
-    if result.matched_count == 0:
-        raise ValueError(f"Lease {lease_id} not found")
+    before = await _update_lease(owner_id, lease_id, {"status": status})
+    if before.get("status") != status:
+        old = (before.get("status") or "none").replace("_", " ")
+        await _record_lease(
+            owner_id,
+            before,
+            "lease.status_changed",
+            f"Lease status: {old} → {status.replace('_', ' ')}",
+            {"status": {"from": before.get("status"), "to": status}},
+        )
 
 
 async def update_lease_answers(owner_id: str, lease_id: str, answers: dict) -> None:
@@ -459,11 +607,13 @@ async def update_lease_answers(owner_id: str, lease_id: str, answers: dict) -> N
     subdocument, so it can be reloaded/re-edited and overlaid on top of the
     auto-derived defaults at draft time.
     """
-    result = await _db().leases.update_one(
-        {"owner_id": _oid(owner_id), "lease_id": lease_id}, {"$set": {"extra_answers": answers}}
-    )
-    if result.matched_count == 0:
-        raise ValueError(f"Lease {lease_id} not found")
+    before = await _update_lease(owner_id, lease_id, {"extra_answers": answers})
+    previous = before.get("extra_answers") or {}
+    changed = audit.changes(previous, answers, sorted({*previous, *answers}))
+    if changed:
+        await _record_lease(
+            owner_id, before, "lease.terms_edited", f"Lease terms edited: {_field_list(changed)}", changed
+        )
 
 
 async def find_draft_lease_by_tenant_name(owner_id: str, tenant_name: str) -> dict | None:
@@ -521,4 +671,98 @@ async def add_insurance_record(
         "uploaded_date": date.today().isoformat(),
     }
     await _db().insurance_records.insert_one({**row, "owner_id": _oid(owner_id)})
+    await audit.record(
+        owner_id,
+        "insurance.added",
+        f"Insurance added: {provider} policy {policy_number} · {_money(coverage_amount)} coverage",
+        property_ids=[property_id],
+        details=row,
+    )
     return row
+
+
+# ---------------------------------------------------------------------------
+# Deleting
+# ---------------------------------------------------------------------------
+#
+# Deletes remove the records, not their history: the audit log keeps an
+# entry for each, with what was removed. Files already stored (signed PDFs,
+# insurance documents) are left in storage.
+
+
+async def delete_lease(owner_id: str, lease_id: str) -> dict:
+    doc = await _db().leases.find_one_and_delete({"owner_id": _oid(owner_id), "lease_id": lease_id})
+    if doc is None:
+        raise LookupError(f"No lease found with id {lease_id}")
+    await _record_lease(
+        owner_id,
+        doc,
+        "lease.deleted",
+        f"Lease deleted ({str(doc.get('status', '')).replace('_', ' ')}) · {_money(doc.get('rent', 0))}/mo",
+        {k: doc.get(k) for k in ("status", "rent", "security_deposit", "lease_start", "lease_end", "signwell_document_id")},
+    )
+    return {"lease_id": lease_id}
+
+
+async def delete_tenant(owner_id: str, tenant_id: str) -> dict:
+    """Deletes a tenant, and every lease that names only them. A lease shared
+    with co-tenants stays, without this tenant on it.
+    """
+    oid = _oid(owner_id)
+    doc = await _db().tenants.find_one_and_delete({"owner_id": oid, "tenant_id": tenant_id})
+    if doc is None:
+        raise LookupError(f"No tenant found with id {tenant_id}")
+
+    leases = await _db().leases.find({"owner_id": oid, "tenant_ids": tenant_id}).to_list(length=None)
+    sole = [l["lease_id"] for l in leases if l["tenant_ids"] == [tenant_id]]
+    shared = [l["lease_id"] for l in leases if l["tenant_ids"] != [tenant_id]]
+    if sole:
+        await _db().leases.delete_many({"owner_id": oid, "lease_id": {"$in": sole}})
+    if shared:
+        await _db().leases.update_many(
+            {"owner_id": oid, "lease_id": {"$in": shared}}, {"$pull": {"tenant_ids": tenant_id}}
+        )
+
+    summary = f"Tenant deleted: {doc['name']}"
+    if sole:
+        summary += f" (and {len(sole)} lease{'s' if len(sole) > 1 else ''} naming only them)"
+    await audit.record(
+        owner_id,
+        "tenant.deleted",
+        summary,
+        property_ids=[doc.get("property_id")],
+        tenant_ids=[tenant_id],
+        details={"tenant": _strip(doc), "leases_deleted": sole, "removed_from_leases": shared},
+    )
+    return {"tenant_id": tenant_id, "leases_deleted": sole, "removed_from_leases": shared}
+
+
+async def delete_property(owner_id: str, property_id: str) -> dict:
+    """Deletes a property with everything that belongs to it: its tenants,
+    leases and insurance records.
+    """
+    oid = _oid(owner_id)
+    doc = await _db().properties.find_one_and_delete({"owner_id": oid, "property_id": property_id})
+    if doc is None:
+        raise LookupError(f"No property found with id {property_id}")
+
+    scope = {"owner_id": oid, "property_id": property_id}
+    tenants = await _db().tenants.find(scope).to_list(length=None)
+    leases = await _db().leases.find(scope).to_list(length=None)
+    removed = {
+        "tenants": [t["name"] for t in tenants],
+        "leases": [l["lease_id"] for l in leases],
+        "insurance_records": (await _db().insurance_records.delete_many(scope)).deleted_count,
+    }
+    await _db().tenants.delete_many(scope)
+    await _db().leases.delete_many(scope)
+
+    await audit.record(
+        owner_id,
+        "property.deleted",
+        f"Property deleted: {doc.get('address', property_id)}",
+        property_ids=[property_id],
+        tenant_ids=[t["tenant_id"] for t in tenants],
+        details={"property": _strip(doc), **removed},
+    )
+    return {"property_id": property_id, **removed}

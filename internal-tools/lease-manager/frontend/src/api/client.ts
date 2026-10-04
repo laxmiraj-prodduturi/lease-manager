@@ -6,9 +6,10 @@ export interface Property {
   state: string;
   postal_code: string;
   unit_count: number;
-  // Not settable - server-computed as the sum of this property's active
-  // tenants' rent (0 if vacant). Rent is set per tenant now.
+  // Not settable - server-computed from the homes being rented here: each
+  // lease's rent, shared by its co-tenants (0 if vacant).
   rent: number;
+  deposits_held: number;
   notes: string;
   county: string;
   hoa_name: string;
@@ -43,6 +44,22 @@ export interface AgentEvent {
   type: string;
   data: Record<string, any>;
   ts: string;
+}
+
+// One entry in the permanent audit log (see backend app/services/audit.py).
+export interface AuditEntry {
+  entry_id: string;
+  ts: string;
+  action: string;
+  summary: string;
+  actor: "owner" | "assistant" | "signwell" | "import";
+  source: { session_id?: string; run_id?: string; action_id?: string; document_id?: string };
+  property_ids: string[];
+  tenant_ids: string[];
+  lease_id: string | null;
+  details: Record<string, any>;
+  // Pass as `before` to fetch the page of entries older than this one.
+  cursor: string;
 }
 
 export interface PendingAgentAction {
@@ -82,6 +99,8 @@ export interface FieldDef {
   optional?: boolean;
   default?: string;
   dependsOn?: Record<string, unknown>;
+  // Settings only: optional until this other field is filled in.
+  required_with?: string;
 }
 
 export interface FieldSection {
@@ -123,7 +142,9 @@ export interface Lease {
   signwell_document_id: string;
   signature_recipients: SignatureRecipient[];
   signature_sent_at: string;
+  // The home's rent and deposit, shared by every co-tenant on the lease.
   rent: number;
+  security_deposit: number;
   lease_start: string;
   lease_end: string;
   notes: string;
@@ -178,7 +199,7 @@ export const api = {
 
   getProperties: () => request<Property[]>("/properties"),
 
-  addProperty: (property: Omit<Property, "property_id" | "current_tenants" | "address" | "rent">) =>
+  addProperty: (property: Omit<Property, "property_id" | "current_tenants" | "address" | "rent" | "deposits_held">) =>
     request<Property>("/properties", { method: "POST", body: JSON.stringify(property) }),
 
   // One property, so the detail page works on a fresh load rather than
@@ -187,6 +208,14 @@ export const api = {
 
   getPropertyInsurance: (propertyId: string) =>
     request<InsuranceRecord[]>(`/properties/${propertyId}/insurance`),
+
+  getAuditEntries: (filter: { propertyId?: string; before?: string; limit?: number }) => {
+    const params = new URLSearchParams();
+    if (filter.propertyId) params.set("property_id", filter.propertyId);
+    if (filter.before) params.set("before", filter.before);
+    if (filter.limit) params.set("limit", String(filter.limit));
+    return request<AuditEntry[]>(`/audit?${params}`);
+  },
 
   getSettings: () => request<SettingsResponse>("/settings"),
 
@@ -208,6 +237,16 @@ export const api = {
     }),
 
   getLeases: () => request<Lease[]>("/leases"),
+
+  // Deletes cascade server-side: a tenant takes the leases naming only them,
+  // a property takes its tenants, leases and insurance records.
+  deleteProperty: (propertyId: string) =>
+    request<{ tenants: string[]; leases: string[] }>(`/properties/${propertyId}`, { method: "DELETE" }),
+
+  deleteTenant: (tenantId: string) =>
+    request<{ leases_deleted: string[]; removed_from_leases: string[] }>(`/tenants/${tenantId}`, { method: "DELETE" }),
+
+  deleteLease: (leaseId: string) => request<{ lease_id: string }>(`/leases/${leaseId}`, { method: "DELETE" }),
 
   generateLease: (payload: {
     property_id: string;
@@ -256,6 +295,12 @@ export const api = {
   agentEventsUrl: (runId: string, after = 0) => `/api/agent/runs/${runId}/events?after=${after}`,
 
   agentSessionEvents: (sessionId: string) => request<AgentEvent[]>(`/agent/sessions/${sessionId}/events`),
+
+  // Ends a conversation before a new chat starts, cancelling any approvals
+  // it left waiting. The new chat uses a fresh session id, so no history
+  // from this one reaches the assistant.
+  closeAgentSession: (sessionId: string) =>
+    request<{ cancelled: number }>(`/agent/sessions/${encodeURIComponent(sessionId)}/close`, { method: "POST" }),
 
   pendingAgentActions: (sessionId: string) =>
     request<PendingAgentAction[]>(`/agent/actions?status=pending&session_id=${encodeURIComponent(sessionId)}`),

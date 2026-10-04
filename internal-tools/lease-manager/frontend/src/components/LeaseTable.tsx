@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, Lease, Property, Tenant } from "../api/client";
-import { DownloadIcon, FileIcon, InboxIcon, RefreshIcon, SendIcon, SparkleIcon, UploadIcon } from "./icons";
+import { DownloadIcon, FileIcon, InboxIcon, RefreshIcon, SendIcon, SparkleIcon, TrashIcon, UploadIcon } from "./icons";
 import { StatusBadge } from "./StatusBadge";
 import { AvatarStack, TermBar } from "./ui";
 import { LeaseRow, buildLeaseRows } from "../lib/leaseRows";
@@ -51,6 +51,7 @@ export default function LeaseTable({
   const [generatingKey, setGeneratingKey] = useState<string | null>(null);
   const [sendingLeaseId, setSendingLeaseId] = useState<string | null>(null);
   const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
+  const [deletingLeaseId, setDeletingLeaseId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -108,6 +109,15 @@ export default function LeaseTable({
     } finally {
       busy(null);
     }
+  }
+
+  function handleDelete(lease: Lease) {
+    const warning =
+      lease.status === "out_for_signature"
+        ? "\n\nIt's out for signature: deleting it here doesn't cancel the SignWell invites - void it in SignWell too."
+        : "";
+    if (!window.confirm(`Delete this ${lease.status.replace(/_/g, " ")} lease? The tenants stay.${warning}`)) return;
+    void run(setDeletingLeaseId, lease.lease_id, () => api.deleteLease(lease.lease_id));
   }
 
   async function handleRefreshSignatures() {
@@ -335,6 +345,16 @@ export default function LeaseTable({
                                   />
                                 </label>
                               )}
+                              <button
+                                type="button"
+                                className="icon-button icon-button-danger"
+                                title="Delete lease"
+                                aria-label="Delete lease"
+                                disabled={deletingLeaseId === lease.lease_id}
+                                onClick={() => handleDelete(lease)}
+                              >
+                                <TrashIcon />
+                              </button>
                             </span>
                           </>
                         )}

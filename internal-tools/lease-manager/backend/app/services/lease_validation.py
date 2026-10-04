@@ -40,10 +40,6 @@ REQUIRED_FIELDS = [
 DEPOSIT_WARN_MULTIPLE = 1
 DEPOSIT_BLOCK_MULTIPLE = 2
 
-# The rendered form has exactly two tenant signature slots.
-MAX_SIGNATURE_SLOTS = 2
-
-
 def _money(value) -> float | None:
     """'2,500.00' -> 2500.0; None when it isn't a number at all."""
     try:
@@ -66,11 +62,13 @@ def _date(value) -> datetime.date | None:
     return None
 
 
-def validate_answers(answers: dict, tenant_count: int = 1) -> list[dict]:
+def validate_answers(answers: dict, signers: list[dict] | None = None) -> list[dict]:
     """Every issue on this lease, each as {"level": ..., "message": ...}.
 
-    `tenant_count` is how many co-tenants the lease names, which the
-    answers alone can't say beyond the two signature slots.
+    `signers` is everyone who signs ({name, email}), which the answers
+    alone don't carry: anyone without an email can't be invited to sign
+    electronically. That's a warning, not blocking - a lease can still be
+    signed on paper and uploaded - and sending refuses outright.
     """
     issues: list[dict] = []
 
@@ -131,12 +129,12 @@ def validate_answers(answers: dict, tenant_count: int = 1) -> list[dict]:
         if received is not None and total is not None and received > total:
             warning(f"{label} (${received:,.2f}) is more than the amount due (${total:,.2f}).")
 
-    if tenant_count > MAX_SIGNATURE_SLOTS:
-        warning(
-            f"This lease names {tenant_count} tenants but the form has "
-            f"{MAX_SIGNATURE_SLOTS} signature slots. The additional tenants need "
-            "an Additional Signature Addendum, which this package doesn't generate yet."
-        )
+    for signer in signers or []:
+        if not signer.get("email"):
+            warning(
+                f"{signer['name']} has no email address on file, so they can't be sent this "
+                "lease to sign electronically. Add it before sending for signature."
+            )
 
     return issues
 

@@ -93,6 +93,17 @@ async def session_history(session_id: str, owner_id: str = Depends(get_current_o
     return await store.session_events(owner_id, session_id)
 
 
+@router.post("/sessions/{session_id}/close")
+async def close_session(session_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Ends a conversation when the owner starts a new chat. The new chat gets
+    a fresh session id, so none of this one's history reaches the model;
+    closing only cancels the approvals it left waiting.
+    """
+    if await store.session_busy(owner_id, session_id):
+        raise HTTPException(status_code=409, detail="The assistant is still working on the last message.")
+    return {"cancelled": await store.cancel_session_actions(owner_id, session_id)}
+
+
 @router.get("/actions")
 async def list_actions(
     status: str = "pending", session_id: str | None = None, owner_id: str = Depends(get_current_owner_id)

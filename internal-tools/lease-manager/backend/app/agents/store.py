@@ -279,3 +279,16 @@ async def finish_pending_action(owner_id: str, action_id: str, status: str, resu
     await _db().pending_actions.update_one(
         {"owner_id": owner_id, "action_id": action_id}, {"$set": {"status": status, "result": result}}
     )
+
+
+async def cancel_session_actions(owner_id: str, session_id: str) -> int:
+    """Retires every action still awaiting approval in one conversation.
+    Used when the owner starts a new chat: the old one's cards are no longer
+    on screen, so leaving them pending would strand them until they expire.
+    Nothing is run and no continuation is started - the conversation is over.
+    """
+    result = await _db().pending_actions.update_many(
+        {"owner_id": owner_id, "session_id": session_id, "status": "pending"},
+        {"$set": {"status": "cancelled", "resolved_at": _now()}},
+    )
+    return result.modified_count

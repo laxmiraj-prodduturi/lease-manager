@@ -9,12 +9,13 @@ os.environ["MONGO_DB_NAME"] = f"lease_manager_test_{uuid.uuid4().hex[:8]}"
 import pytest  # noqa: E402
 
 from app.agents import store  # noqa: E402
-from app.services import db  # noqa: E402
+from app.services import audit, db  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
 async def database():
     await db.init_indexes()
+    await audit.init_indexes()
     await store.init_indexes()
     yield
     await db._db().client.drop_database(os.environ["MONGO_DB_NAME"])

@@ -11,6 +11,7 @@ renders as a plain blank in the final PDF, rather than guessed.
 """
 import datetime
 import json
+import re
 from pathlib import Path
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent.parent / "lease_pipeline"
@@ -53,12 +54,32 @@ ADDRESS_PART_FIELDS = [
 
 SIGNER_FIELDS = [
     "landlord_trustee_2",
+    "landlord_trustee_3",
     "landlord_signer_title",
-    # Where SignWell sends the landlord's countersignature invite, and what
-    # prints in the lease's own Housing Provider e-mail box. Optional: the
-    # send-for-signature flow falls back to the account's login email.
+    # Where SignWell sends each owner signer's invite. The first prints in
+    # the lease's own Housing Provider e-mail box and is optional (the
+    # send-for-signature flow falls back to the account's login email); the
+    # others have no fallback - a second signer's invite can't go to the
+    # first signer's inbox - so each additional signer needs their own.
     "landlord_signing_email",
+    "landlord_signing_email_2",
+    "landlord_signing_email_3",
 ]
+
+# Every owner signer: (printed-name field, signing-email field), in signing
+# order. Signers 1 and 2 sign in the lease's own Housing Provider blocks;
+# any further signer signs the Additional Signature Addendum.
+HP_SIGNER_FIELDS = [
+    ("landlord_trustee_1", "landlord_signing_email"),
+    ("landlord_trustee_2", "landlord_signing_email_2"),
+    ("landlord_trustee_3", "landlord_signing_email_3"),
+]
+
+# Signature blocks the lease and its disclosures have, per side: up to four
+# tenants and two owner signers sign in place. Anyone beyond that signs the
+# Additional Signature Addendum (lease_pdf renders it).
+FORM_TENANT_SLOTS = 4
+FORM_HP_SLOTS = 2
 
 DEFAULT_SIGNER_TITLE = "Trustee"
 
@@ -81,7 +102,14 @@ DEFAULT_STANDING_DEFAULTS = {
     "parking_allowed": "yes",
     "parking_description": "Attached garage and driveway",
     "parking_included_in_rent": "included",
+    # Follow-ups that only apply when the choice above them is switched on
+    # (an extra parking fee, storage, "some" smoking). They live here too,
+    # so turning one on in Settings doesn't leave a blank on every lease.
+    "parking_fee": "",
     "storage_allowed": "no",
+    "storage_description": "",
+    "storage_included_in_rent": "included",
+    "storage_fee": "",
     # Each utility is its own line item so a portfolio-wide policy can say
     # "tenant pays water and trash but not gas" without anyone re-typing a
     # sentence, and so a single property that differs can flip one box on
@@ -95,6 +123,7 @@ DEFAULT_STANDING_DEFAULTS = {
     # delivery). Blank by default - the five boxes cover most properties.
     "utilities_tenant_pays": "",
     "smoking_allowed": "no",
+    "smoking_allowed_substances": "",
     "num_keys_premises": "2",
     "num_remotes": "2",
     "num_mailbox_keys": "2",
@@ -139,19 +168,97 @@ def format_name_list(names: list[str]) -> str:
     return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+# "street, city, ST 12345" - the comma before the state and the ZIP are
+# optional, since that's how addresses get typed into a single box
+# ("16921 Van Gogh Dr, Lathrop CA").
+_US_ADDRESS_RE = re.compile(
+    r"^\s*(?P<street>.+?)\s*,\s*(?P<city>[^,]+?)\s*,?\s+(?P<state>[A-Za-z]{2})\.?"
+    r"(?:\s+(?P<postal_code>\d{5}(?:-\d{4})?))?\s*$"
+)
+
+
+def split_us_address(address: str) -> dict | None:
+    """{street, city, state, postal_code} from a one-line US address, or
+    None when it doesn't read as one. The state is upper-cased; the ZIP is
+    blank when the address doesn't include one.
+    """
+    m = _US_ADDRESS_RE.match(address or "")
+    if not m:
+        return None
+    parts = {k: (v or "").strip() for k, v in m.groupdict().items()}
+    parts["state"] = parts["state"].upper()
+    return parts
+
+
 def housing_provider_address_parts(identity: dict) -> dict:
     """The four signature-block address boxes for this owner. When none of
-    the structured parts are set, the whole combined mailing address goes
-    in the street box and the rest stay blank - better than an empty
-    address on a signed lease.
+    the structured parts are set, they're read from the combined mailing
+    address; if that can't be split, it all goes in the street box and the
+    rest stay blank - better than an empty address on a signed lease.
     """
     parts = {
         key.removeprefix("landlord_address_"): str(identity.get(key) or "").strip()
         for key in ADDRESS_PART_FIELDS
     }
     if not any(parts.values()):
-        parts["street"] = str(identity.get("landlord_address") or "").strip()
+        combined = str(identity.get("landlord_address") or "").strip()
+        parts = split_us_address(combined) or {**parts, "street": combined}
     return parts
+
+
+def signer_title(identity: dict) -> str:
+    """The title printed after each owner signer's name. "Trustee" is only a
+    sensible default when the property is actually held by an entity; an
+    individually-owned property signs under a plain name. Either way an
+    owner can state their own title in Settings.
+    """
+    title = str(identity.get("landlord_signer_title") or "").strip()
+    if not title and str(identity.get(ENTITY_NAME_FIELD) or "").strip():
+        title = DEFAULT_SIGNER_TITLE
+    return title
+
+
+def housing_provider_signers(identity: dict) -> list[dict]:
+    """Every owner who signs, in order: [{slot, name, printed, email}].
+    `name` is the bare name, `printed` carries the signer title. Blank
+    signer fields are skipped, so leaving signer 2 empty but filling
+    signer 3 still yields two signers.
+    """
+    title = signer_title(identity)
+    signers = []
+    for name_field, email_field in HP_SIGNER_FIELDS:
+        name = str(identity.get(name_field) or "").strip()
+        if not name:
+            continue
+        signers.append(
+            {
+                "slot": f"hp{len(signers) + 1}",
+                "name": name,
+                "printed": f"{name}, {title}" if title else name,
+                "email": str(identity.get(email_field) or "").strip(),
+            }
+        )
+    return signers
+
+
+def tenant_signers(tenants: list[dict]) -> list[dict]:
+    """Every co-tenant signs, in the order they're named on the lease."""
+    return [
+        {"slot": f"tenant{i + 1}", "name": t["name"], "printed": t["name"], "email": str(t.get("email") or "").strip()}
+        for i, t in enumerate(tenants)
+    ]
+
+
+def home_deposit(lease: dict, tenants: list[dict]) -> float:
+    """The security deposit for the home under this lease. Co-tenants are
+    jointly liable for one deposit, so it's the lease's own figure when set,
+    otherwise the one recorded with the tenants (each co-tenant records the
+    home's deposit, so they're not added up).
+    """
+    stored = float(lease.get("security_deposit") or 0)
+    if stored:
+        return stored
+    return max((float(t.get("security_deposit") or 0) for t in tenants), default=0.0)
 
 
 def _format_date(iso_date: str) -> str:
@@ -165,7 +272,7 @@ def _format_money(amount) -> str:
 
 
 def build_pipeline_answers(
-    template: dict | None, property_: dict, tenants: list[dict], lease: dict
+    template: dict | None, property_: dict, tenants: list[dict], lease: dict, owner_email: str = ""
 ) -> dict:
     """Maps the app's tracked property/tenant/lease data + this owner's
     standing defaults onto the pipeline's field-schema token IDs. Anything
@@ -197,18 +304,10 @@ def build_pipeline_answers(
     # makes a lease hard to enforce.
     housing_provider_name = format_name_list(landlord_legal_names(identity))
     entity_name = str(identity.get(ENTITY_NAME_FIELD) or "").strip()
-    signer_2 = str(identity.get("landlord_trustee_2") or "").strip()
-    # "Trustee" is only a sensible default when the property is actually
-    # held by an entity; an individually-owned property signs under a plain
-    # name. Either way an owner can state their own title in Settings.
-    signer_title = str(identity.get("landlord_signer_title") or "").strip()
-    if not signer_title and entity_name:
-        signer_title = DEFAULT_SIGNER_TITLE
-
-    def _with_title(name: str) -> str:
-        if not name:
-            return ""
-        return f"{name}, {signer_title}" if signer_title else name
+    hp_signers = housing_provider_signers(identity)
+    # The entity block has two signer blanks; any further signer shares the
+    # second rather than going unnamed.
+    signer_2 = format_name_list([s["name"] for s in hp_signers[1:]])
     address_parts = housing_provider_address_parts(identity)
 
     today = datetime.date.today().isoformat()
@@ -228,10 +327,15 @@ def build_pipeline_answers(
             pets_allowed = "yes"
             break
 
-    # Co-tenants are jointly and severally liable for one deposit, so the
-    # lease shows the total held, not one tenant's share.
-    deposit_total = sum(float(t.get("security_deposit") or 0) for t in tenants)
-    deposit_amount = deposit_total or float(lease["rent"])
+    # One deposit for the home, which defaults to a month's rent when none
+    # was recorded.
+    deposit_amount = home_deposit(lease, tenants) or float(lease["rent"])
+
+    # Signers who don't fit the form's blocks sign the Additional Signature
+    # Addendum; the form's "IF MORE THAN ..." boxes are ticked to say so.
+    extra_signers = [
+        {**s, "role": "Tenant"} for s in tenant_signers(tenants)[FORM_TENANT_SLOTS:]
+    ] + [{**s, "role": "Housing Provider"} for s in hp_signers[FORM_HP_SLOTS:]]
 
     answers = {
         # Parties & Property
@@ -278,7 +382,11 @@ def build_pipeline_answers(
         "parking_allowed": defaults["parking_allowed"],
         "parking_description": defaults["parking_description"],
         "parking_included_in_rent": defaults["parking_included_in_rent"],
+        "parking_fee": defaults["parking_fee"],
         "storage_allowed": defaults["storage_allowed"],
+        "storage_description": defaults["storage_description"],
+        "storage_included_in_rent": defaults["storage_included_in_rent"],
+        "storage_fee": defaults["storage_fee"],
         # Utilities - one box per utility, from portfolio-wide policy, each
         # overridable on this lease's review form.
         "utilities_water": defaults["utilities_water"],
@@ -290,6 +398,7 @@ def build_pipeline_answers(
         # Pets & Smoking
         "pets_allowed": pets_allowed,
         "smoking_allowed": defaults["smoking_allowed"],
+        "smoking_allowed_substances": defaults["smoking_allowed_substances"],
         # Keys, Locks & Entry
         "num_keys_premises": defaults["num_keys_premises"],
         "num_remotes": defaults["num_remotes"],
@@ -310,14 +419,24 @@ def build_pipeline_answers(
         "tenant1_name": tenant["name"],
         "tenant1_email": tenant.get("email", ""),
         "tenant1_phone": tenant.get("phone", ""),
-        # The form has exactly two tenant signature slots; a third co-tenant
-        # needs the Additional Signature Addendum, which lease_validation
-        # flags rather than silently dropping them.
         "tenant2_name": tenants[1]["name"] if len(tenants) > 1 else "",
-        "hp1_name": _with_title(identity["landlord_trustee_1"]),
+        # Not schema fields: tenants 3 and 4 sign in blocks that only print
+        # when they exist (the templates' @@IF lines).
+        "tenant3_name": tenants[2]["name"] if len(tenants) > 2 else "",
+        "tenant4_name": tenants[3]["name"] if len(tenants) > 3 else "",
+        # Not schema fields: lease_pdf renders these signers on the
+        # Additional Signature Addendum, and validation checks them.
+        "additional_signers": [{k: s[k] for k in ("slot", "role", "printed")} for s in extra_signers],
+        # Each side's "IF MORE THAN TWO SIGNERS" box is ticked only when
+        # that side actually has signers on the addendum.
+        "tenant_signature_addendum": "yes" if any(s["role"] == "Tenant" for s in extra_signers) else "no",
+        "hp_signature_addendum": "yes" if any(s["role"] == "Housing Provider" for s in extra_signers) else "no",
+        "hp1_name": hp_signers[0]["printed"],
         "hp1_phone": identity["landlord_phone"],
-        "hp1_email": identity.get("landlord_signing_email") or "",
-        "hp2_name": _with_title(signer_2),
+        # Where signer 1's invite goes, so the printed box matches it: their
+        # signing email, or else the account's login email.
+        "hp1_email": hp_signers[0]["email"] or owner_email,
+        "hp2_name": hp_signers[1]["printed"] if len(hp_signers) > 1 else "",
         # Paragraph 52A's authorized-signer line belongs to the *entity*
         # block, so it stays blank for an individually-owned property
         # rather than naming signers under an unticked heading.

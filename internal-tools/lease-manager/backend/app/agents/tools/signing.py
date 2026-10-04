@@ -75,7 +75,7 @@ async def _send_card(ctx: ToolCtx, args: LeaseRef) -> tuple[str, dict]:
         prop = await db.get_property(ctx.owner_id, lease["property_id"])
         tenants = await db.get_tenants_by_ids(ctx.owner_id, lease.get("tenant_ids") or [])
         card["Property"] = prop["address"] if prop else "—"
-        card["Signers"] = ", ".join(f"{t['name']} <{t.get('email', '')}>" for t in tenants) + ", then you"
+        card["Signers"] = ", ".join(f"{t['name']} <{t.get('email') or 'NO EMAIL - add one first'}>" for t in tenants) + ", then you"
     card["Effect"] = "Emails signing invites to real people. This can't be undone from here."
     if not signwell.is_configured():
         card["Warning"] = "SignWell isn't configured - this will fail until SIGNWELL_API_KEY is set."

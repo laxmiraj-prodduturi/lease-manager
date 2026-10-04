@@ -213,9 +213,33 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
     }
   }
 
-  function startNewConversation() {
+  // A new chat gets a fresh session id, which is a fresh model session on the
+  // server: nothing said in the old conversation is carried over. Approvals
+  // still waiting in the old one would vanish from view, so they're cancelled
+  // (after asking) rather than stranded until they expire.
+  async function startNewConversation() {
     if (busy) return;
+    if (
+      pendingCount > 0 &&
+      !window.confirm(
+        `${pendingCount} change${pendingCount === 1 ? " is" : "s are"} still waiting for your approval. ` +
+          "Starting a new chat will cancel " +
+          (pendingCount === 1 ? "it" : "them") +
+          ". Continue?"
+      )
+    ) {
+      return;
+    }
     setError(null);
+    try {
+      await api.closeAgentSession(sessionId);
+    } catch (e) {
+      setError(errorMessage(e));
+      return;
+    }
+    setInput("");
+    setUploaded(new Set());
+    setPendingCount(0);
     setSessionId(newSessionId());
   }
 
@@ -394,10 +418,10 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
                 type="button"
                 className="agent-new-chat"
                 onClick={startNewConversation}
-                disabled={busy}
-                title="Start a new conversation"
+                disabled={busy || transcript.items.length === 0}
+                title="Start a new chat - the assistant won't see this conversation"
               >
-                New
+                New chat
               </button>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close">
                 ×

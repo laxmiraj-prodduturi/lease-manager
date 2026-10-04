@@ -1,5 +1,6 @@
 """Lease agent tools: drafting leases and getting them ready to sign."""
 from datetime import date
+from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -31,8 +32,15 @@ class GenerateLeaseArgs(BaseModel):
     )
     rent: float = Field(
         gt=0,
-        description="Total monthly rent for the premises under this lease - not one co-tenant's "
-        "share. Usually the tenant's stored rent, or the sum across co-tenants.",
+        description="Monthly rent for the whole home under this lease. Co-tenants share one rent: "
+        "each co-tenant's stored rent is already the home's rent, so use it as-is and never add "
+        "co-tenants' amounts together.",
+    )
+    security_deposit: Optional[float] = Field(
+        default=None,
+        ge=0,
+        description="Security deposit for the whole home, if the owner stated one. Leave unset to "
+        "use the deposit recorded with the tenants (shared the same way as rent).",
     )
     lease_start: date = Field(description="Lease start date (YYYY-MM-DD).")
     lease_end: date = Field(description="Lease end date (YYYY-MM-DD).")
@@ -85,9 +93,11 @@ async def _generate_lease_card(ctx: ToolCtx, args: GenerateLeaseArgs) -> tuple[s
     card = {
         "Property": prop["address"] if prop else f"(unknown property {args.property_id})",
         "Tenants": ", ".join(names.get(tid, f"(unknown {tid})") for tid in args.tenant_ids),
-        "Rent": f"${args.rent:,.2f}/month",
+        "Rent": f"${args.rent:,.2f}/month for the home",
         "Term": f"{args.lease_start.isoformat()} → {args.lease_end.isoformat()}",
     }
+    if args.security_deposit is not None:
+        card["Security deposit"] = f"${args.security_deposit:,.2f}"
     if args.notes:
         card["Notes"] = args.notes
     return "Generate lease draft", card
@@ -109,6 +119,7 @@ async def generate_lease(ctx: ToolCtx, args: GenerateLeaseArgs) -> dict:
             args.lease_start.isoformat(),
             args.lease_end.isoformat(),
             args.notes,
+            args.security_deposit,
         )
     except LookupError as e:
         return {"error": str(e)}

@@ -167,6 +167,30 @@ async def test_reject_runs_nothing(owner, property_id, run, launched):
     assert action["status"] == "rejected"
 
 
+async def test_starting_a_new_chat_cancels_the_old_ones_approvals(owner, property_id, run, launched):
+    proposed = await call(owner, "add_tenant", tenant_args(property_id))
+    other = await store.create_pending_action(
+        owner, "run-x", "session-other", "add_tenant", {}, "Other chat", {}, "other-key"
+    )
+
+    assert await store.cancel_session_actions(owner, run.session_id) == 1
+    assert (await store.get_pending_action(owner, proposed["action_id"]))["status"] == "cancelled"
+    assert (await store.get_pending_action(owner, other[0]["action_id"]))["status"] == "pending"
+    with pytest.raises(approvals.ActionNotPending):
+        await runtime.resolve_action(owner, proposed["action_id"], approved=True)
+    assert await db.list_tenants(owner) == [] and launched == []
+
+
+async def test_a_new_session_carries_no_history(owner):
+    svc = MongoSessionService()
+    first = await svc.create_session(app_name="t", user_id=owner, session_id="chat-one")
+    await svc.append_event(
+        first, Event(author="user", content=types.Content(role="user", parts=[types.Part(text="Jane, Fresno")]))
+    )
+    fresh = await svc.create_session(app_name="t", user_id=owner, session_id="chat-two")
+    assert fresh.events == [] and fresh.state == {}
+
+
 async def test_another_owner_cannot_resolve_an_action(owner, property_id, run, launched):
     proposed = await call(owner, "add_tenant", tenant_args(property_id))
     other = await db.create_owner("intruder@example.com", "x", "Intruder")
@@ -298,3 +322,33 @@ async def test_a_crashing_run_still_ends_its_stream(owner, monkeypatch):
     assert events[-1]["type"] == "run.failed"
     assert "model unavailable" in events[-1]["data"]["error"]
     assert (await store.get_run(owner, created["run_id"]))["status"] == "failed"
+
+
+async def test_approved_changes_are_audited_as_the_assistants(owner, property_id, run, launched):
+    from app.services import audit
+
+    proposed = await call(owner, "add_tenant", tenant_args(property_id))
+    await runtime.resolve_action(owner, proposed["action_id"], approved=True)
+
+    entry = (await audit.list_entries(owner, property_id=property_id))[0]
+    assert entry["action"] == "tenant.added" and entry["actor"] == "assistant"
+    assert entry["source"]["session_id"] == run.session_id
+    assert entry["source"]["action_id"] == proposed["action_id"]
+
+
+async def test_a_tenant_can_be_added_without_email_or_phone(owner, property_id, run, launched):
+    args = tenant_args(property_id)
+    del args["email"], args["phone"]
+    proposed = await call(owner, "add_tenant", args)
+    assert proposed["status"] == "awaiting_approval"
+
+    outcome = await runtime.resolve_action(owner, proposed["action_id"], approved=True)
+    assert outcome["status"] == "executed"
+    added = (await db.list_tenants(owner))[0]
+    assert added["email"] == "" and added["phone"] == ""
+
+
+async def test_a_malformed_email_or_phone_is_still_refused(owner, property_id, run):
+    for bad in ({"email": "jane.example.com"}, {"phone": "555"}):
+        result = await call(owner, "add_tenant", tenant_args(property_id, **bad))
+        assert "error" in result

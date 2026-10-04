@@ -13,11 +13,17 @@ Housing Provider (Signature): @@SIGTAG:hp1_sig_opt:61@@ Date: @@SIGTAG:hp1_date_
 Housing Provider (Signature): @@SIGTAG:hp2_sig_opt:61@@ Date: @@SIGTAG:hp2_date_opt:21@@
 Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
 Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
+@@IF:tenant3_name@@Tenant (Signature): @@SIGTAG:tenant3_sig_opt:61@@ Date: @@SIGTAG:tenant3_date_opt:21@@
+@@IF:tenant4_name@@Tenant (Signature): @@SIGTAG:tenant4_sig_opt:61@@ Date: @@SIGTAG:tenant4_date_opt:21@@
 
 @@SEC@@10. OPT-IN to positive rental information reporting:
 Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
 Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
+@@IF:tenant3_name@@Tenant (Signature): @@SIGTAG:tenant3_sig_opt:61@@ Date: @@SIGTAG:tenant3_date_opt:21@@
+@@IF:tenant4_name@@Tenant (Signature): @@SIGTAG:tenant4_sig_opt:61@@ Date: @@SIGTAG:tenant4_date_opt:21@@
 @@SEC@@11. OPT-OUT of positive rental information reporting:
 Tenant (Signature): @@SIGTAG:tenant1_sig_opt:61@@ Date: @@SIGTAG:tenant1_date_opt:21@@
 Tenant (Signature): @@SIGTAG:tenant2_sig_opt:61@@ Date: @@SIGTAG:tenant2_date_opt:21@@
+@@IF:tenant3_name@@Tenant (Signature): @@SIGTAG:tenant3_sig_opt:61@@ Date: @@SIGTAG:tenant3_date_opt:21@@
+@@IF:tenant4_name@@Tenant (Signature): @@SIGTAG:tenant4_sig_opt:61@@ Date: @@SIGTAG:tenant4_date_opt:21@@
 

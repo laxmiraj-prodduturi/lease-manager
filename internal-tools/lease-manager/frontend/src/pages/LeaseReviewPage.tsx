@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, FieldDef, FieldSchema, LeaseIssue } from "../api/client";
 import { AlertIcon, ChevronLeftIcon } from "../components/icons";
-import { Field, FormState, buildFormState, denormalizeAnswers, isVisible } from "../lib/schemaForm";
+import { Field, FormState, buildFormState, denormalizeAnswers, isFilled, isRequired, isVisible } from "../lib/schemaForm";
 
 interface Props {
   leaseId: string;
@@ -91,6 +91,9 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
   if (!schema) return null;
 
   const blocking = issues.filter((i) => i.level === "blocking");
+  const requiredEmpty = schema.sections.flatMap((s) =>
+    s.fields.filter((f) => isRequired(f, answers) && !isFilled(answers[f.id]))
+  );
   const warnings = issues.filter((i) => i.level === "warning");
 
   return (
@@ -105,8 +108,9 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
         <div>
           <h1>Review &amp; Finish Lease</h1>
           <p>
-            Every field below is editable for this lease specifically. Anything you leave blank
-            prints as a plain blank line in the final PDF — nothing is guessed for you.
+            Every field below is editable for this lease specifically. Fields marked{" "}
+            <span className="form-field-required">*</span> are required: left blank, they print as
+            [OWNER TO COMPLETE]. Any other blank prints as a plain blank line — nothing is guessed for you.
           </p>
         </div>
       </div>
@@ -125,6 +129,28 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
           <p className="review-warning-note">
             The downloaded PDF shows this same warning on its first page until these are resolved.
           </p>
+        </div>
+      )}
+
+      {requiredEmpty.length > 0 && (
+        <div className="review-warning-banner review-warning-banner-soft">
+          <div className="review-warning-title">
+            <AlertIcon />
+            {requiredEmpty.length} required field{requiredEmpty.length === 1 ? " is" : "s are"} empty
+          </div>
+          <ul>
+            {requiredEmpty.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => document.getElementById(f.id)?.focus()}
+                >
+                  {f.q}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -167,6 +193,7 @@ export default function LeaseReviewPage({ leaseId, onDone }: Props) {
                   field={field}
                   value={answers[field.id]}
                   onChange={(v) => setField(field.id, v)}
+                  required={isRequired(field, answers)}
                 />
               ))}
             </div>

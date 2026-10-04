@@ -19,10 +19,10 @@ class Property(BaseModel):
     state: str = ""
     postal_code: str = ""
     unit_count: int
-    # Not stored - computed by db.list_properties() as the sum of this
-    # property's active tenants' rent (0 if vacant). Rent is set per
-    # tenant now, not per property - see Tenant.rent.
+    # Not stored - computed by db.households(): the rent of each home being
+    # rented here (its lease's rent, shared by its co-tenants), 0 if vacant.
     rent: float
+    deposits_held: float = 0
     notes: str = ""
     county: str = ""
     hoa_name: str = ""
@@ -51,8 +51,9 @@ class PropertyCreate(BaseModel):
 class Tenant(BaseModel):
     tenant_id: str
     name: str
-    email: str
-    phone: str
+    # Contact details can be added after the tenant; signing needs the email.
+    email: str = ""
+    phone: str = ""
     property_id: str
     rent: float = 0
     lease_start: str
@@ -66,8 +67,8 @@ class Tenant(BaseModel):
 
 class TenantCreate(BaseModel):
     name: str
-    email: str
-    phone: str
+    email: str = ""
+    phone: str = ""
     property_id: str
     rent: float = 0
     lease_start: str
@@ -107,7 +108,9 @@ class Lease(BaseModel):
     generated_date: str
     signed_doc_link: str = ""
     status: LeaseStatus = "draft"
+    # The home's rent and deposit, shared by every co-tenant on the lease.
     rent: float = 0
+    security_deposit: float = 0
     lease_start: str = ""
     lease_end: str = ""
     notes: str = ""
@@ -150,6 +153,8 @@ class LeaseGenerateRequest(BaseModel):
     lease_start: str
     lease_end: str
     notes: Optional[str] = None
+    # Defaults to the deposit recorded with the tenants.
+    security_deposit: Optional[float] = None
 
 
 class InsuranceRecord(BaseModel):

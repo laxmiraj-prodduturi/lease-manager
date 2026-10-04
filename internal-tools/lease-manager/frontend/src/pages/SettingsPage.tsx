@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, FieldDef, FieldSection, LeaseAnswers } from "../api/client";
 import {
   Field,
@@ -6,6 +6,8 @@ import {
   FormValue,
   buildFormState,
   denormalizeAnswers,
+  isFilled,
+  isRequired,
   isVisible,
 } from "../lib/schemaForm";
 
@@ -36,12 +38,6 @@ function valuesEqual(a: FormValue | undefined, b: FormValue | undefined): boolea
   }
   if (typeof a === "boolean" || typeof b === "boolean") return Boolean(a) === Boolean(b);
   return String(a ?? "") === String(b ?? "");
-}
-
-function isFilled(value: FormValue | undefined): boolean {
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "boolean") return true;
-  return String(value ?? "").trim() !== "";
 }
 
 function matchesQuery(field: FieldDef, query: string): boolean {
@@ -109,11 +105,26 @@ export default function SettingsPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [isDirty]);
 
+  // Identity fields follow their own rules (some are optional, some only
+  // once another is set); policy fields follow the lease's own rule.
+  const fieldRequired = useCallback(
+    (field: FieldDef, sectionId: string) =>
+      sectionId === IDENTITY_SECTION_ID
+        ? !field.optional || (!!field.required_with && isFilled(answers[field.required_with]))
+        : isRequired(field, answers),
+    [answers]
+  );
+
   const requiredMissing = useMemo(() => {
-    if (!sections) return [] as FieldDef[];
-    const identity = sections.find((s) => s.id === IDENTITY_SECTION_ID);
-    return (identity?.fields ?? []).filter((f) => !f.optional && !isFilled(answers[f.id]));
-  }, [sections, answers]);
+    if (!sections) return [] as { field: FieldDef; sectionId: string }[];
+    return sections.flatMap((s) =>
+      s.fields
+        .filter((f) => fieldRequired(f, s.id) && !isFilled(answers[f.id]))
+        .map((field) => ({ field, sectionId: s.id }))
+    );
+  }, [sections, answers, fieldRequired]);
+  // Only the core identity fields stop a lease being generated at all.
+  const generationBlocked = requiredMissing.some((m) => m.sectionId === IDENTITY_SECTION_ID && !m.field.optional);
 
   const stats = useMemo(() => {
     if (!sections) return { filled: 0, total: 0, customised: 0 };
@@ -298,18 +309,22 @@ export default function SettingsPage() {
 
       {requiredMissing.length > 0 && (
         <div className="review-warning-banner settings-required-banner">
-          <div className="review-warning-title">Lease generation is blocked</div>
+          <div className="review-warning-title">
+            {generationBlocked ? "Lease generation is blocked" : "Required settings are empty"}
+          </div>
           <p className="review-warning-note">
-            These have no safe fallback — a lease can't be rendered until each is filled in:
+            {generationBlocked
+              ? "These have no safe fallback — a lease can't be rendered until the identity ones are filled in:"
+              : "Every lease needs these. Left empty, they print as [OWNER TO COMPLETE] or stop a lease being sent:"}
           </p>
           <ul>
-            {requiredMissing.map((f) => (
+            {requiredMissing.map(({ field: f, sectionId }) => (
               <li key={f.id}>
                 <button
                   type="button"
                   className="link-button"
                   onClick={() => {
-                    jumpTo(IDENTITY_SECTION_ID);
+                    jumpTo(sectionId);
                     window.setTimeout(() => document.getElementById(f.id)?.focus(), 350);
                   }}
                 >
@@ -436,7 +451,7 @@ export default function SettingsPage() {
                 </summary>
                 <div className="review-section-body settings-section-body">
                   {section.fields.map((field) => {
-                    const required = isIdentity && !field.optional;
+                    const required = fieldRequired(field, section.id);
                     const changed = !isIdentity && !valuesEqual(answers[field.id], defaults[field.id]);
                     const unsaved = dirtyIds.has(field.id);
                     return (

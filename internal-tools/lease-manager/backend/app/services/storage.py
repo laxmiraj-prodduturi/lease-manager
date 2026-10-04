@@ -134,3 +134,32 @@ async def download_url(owner_id: str, uri: str, expires_in_seconds: int = 3600) 
         Params={"Bucket": settings.s3_bucket_name, "Key": key},
         ExpiresIn=expires_in_seconds,
     )
+
+
+# ---------------------------------------------------------------------------
+# Shared objects
+# ---------------------------------------------------------------------------
+#
+# Documents that are the same for every owner (e.g. state-published
+# disclosure booklets attached to every lease) live once under a "shared/"
+# prefix instead of being copied into each owner's space. They're only ever
+# read by the server and are never handed to a client by URI.
+
+SHARED_PREFIX = "shared/"
+
+
+def is_configured() -> bool:
+    return bool(settings.s3_bucket_name)
+
+
+async def put_shared(key: str, content: bytes, content_type: str) -> str:
+    if not key.startswith(SHARED_PREFIX):
+        raise ValueError(f"Shared keys live under {SHARED_PREFIX}")
+    return await _put(key, content, content_type)
+
+
+async def get_shared(key: str) -> bytes:
+    if not key.startswith(SHARED_PREFIX):
+        raise ValueError(f"Shared keys live under {SHARED_PREFIX}")
+    response = await asyncio.to_thread(_client().get_object, Bucket=settings.s3_bucket_name, Key=key)
+    return await asyncio.to_thread(response["Body"].read)

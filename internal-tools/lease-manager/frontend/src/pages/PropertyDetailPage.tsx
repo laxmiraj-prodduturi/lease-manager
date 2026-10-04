@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { InsuranceRecord, Lease, Property, Tenant, api } from "../api/client";
+import ActivityLog from "../components/ActivityLog";
 import LeaseTable from "../components/LeaseTable";
 import { StatusBadge } from "../components/StatusBadge";
 import { STATUS_RANK, buildLeaseRows, initials } from "../lib/leaseRows";
@@ -19,16 +20,18 @@ import {
   PencilIcon,
   PhoneIcon,
   ShieldIcon,
+  TrashIcon,
   UsersIcon,
 } from "../components/icons";
 
-type Tab = "overview" | "tenants" | "leases" | "insurance";
+type Tab = "overview" | "tenants" | "leases" | "insurance" | "activity";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "tenants", label: "Tenants" },
   { id: "leases", label: "Leases" },
   { id: "insurance", label: "Insurance" },
+  { id: "activity", label: "Activity" },
 ];
 
 interface Props {
@@ -45,10 +48,10 @@ const TENANT_EDIT_FIELDS: { id: keyof Tenant; label: string; type: "text" | "dat
   { id: "name", label: "Full name", type: "text" },
   { id: "email", label: "Email", type: "text" },
   { id: "phone", label: "Phone", type: "text" },
-  { id: "rent", label: "Monthly rent ($)", type: "number" },
+  { id: "rent", label: "Monthly rent for the home ($)", type: "number" },
   { id: "lease_start", label: "Lease start", type: "date" },
   { id: "lease_end", label: "Lease end", type: "date" },
-  { id: "security_deposit", label: "Security deposit ($)", type: "number" },
+  { id: "security_deposit", label: "Security deposit for the home ($)", type: "number" },
   { id: "occupants", label: "Occupants", type: "text" },
   { id: "pet_policy", label: "Pet policy", type: "text" },
 ];
@@ -148,6 +151,7 @@ export default function PropertyDetailPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function loadAll() {
     const [property, tenants, allLeases, insurance] = await Promise.all([
@@ -171,6 +175,38 @@ export default function PropertyDetailPage({
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propertyId]);
+
+  async function handleDeleteProperty() {
+    if (!property) return;
+    const parts = [
+      tenants.length && plural(tenants.length, "tenant"),
+      leases.length && plural(leases.length, "lease"),
+      insurance.length && plural(insurance.length, "insurance record"),
+    ].filter(Boolean);
+    const also = parts.length ? `\n\nThis also deletes its ${parts.join(", ")}.` : "";
+    if (!window.confirm(`Delete ${property.address}?${also}\n\nThe activity log keeps a record of it.`)) return;
+    setDeleting(true);
+    try {
+      await api.deleteProperty(property.property_id);
+      onBack();
+    } catch (e) {
+      window.alert((e as Error).message);
+      setDeleting(false);
+    }
+  }
+
+  async function handleDeleteTenant(tenant: Tenant) {
+    const own = leases.filter((l) => l.tenant_ids.length === 1 && l.tenant_ids[0] === tenant.tenant_id).length;
+    const also = own ? `\n\nThis also deletes ${own === 1 ? "the lease" : `the ${own} leases`} naming only them.` : "";
+    if (!window.confirm(`Delete ${tenant.name}?${also}`)) return;
+    try {
+      await api.deleteTenant(tenant.tenant_id);
+      setEditingTenantId(null);
+      await loadAll();
+    } catch (e) {
+      window.alert((e as Error).message);
+    }
+  }
 
   if (loading)
     return (
@@ -196,9 +232,9 @@ export default function PropertyDetailPage({
     null
   );
   const activeTenants = tenants.filter((t) => t.status !== "past");
-  const monthlyRent = activeTenants.reduce((sum, t) => sum + t.rent, 0);
-
-  const depositsHeld = activeTenants.reduce((sum, t) => sum + (t.security_deposit || 0), 0);
+  // Server-derived per home, so co-tenants sharing one rent aren't counted twice.
+  const monthlyRent = property.rent;
+  const depositsHeld = property.deposits_held;
   const leaseEndsIn = leaseState?.leaseEnd ? daysUntil(leaseState.leaseEnd) : null;
   const cityLine = [property.city, property.state, property.postal_code].filter(Boolean).join(", ");
   const coverage = insurance[0];
@@ -231,10 +267,21 @@ export default function PropertyDetailPage({
 
   return (
     <div className="page-enter">
-      <button type="button" className="link-button back-link" onClick={onBack}>
-        <ChevronLeftIcon />
-        All properties
-      </button>
+      <div className="detail-toolbar">
+        <button type="button" className="link-button back-link" onClick={onBack}>
+          <ChevronLeftIcon />
+          All properties
+        </button>
+        <button
+          type="button"
+          className="button-secondary button-sm button-danger-quiet"
+          onClick={handleDeleteProperty}
+          disabled={deleting}
+        >
+          <TrashIcon size={14} />
+          {deleting ? "Deleting…" : "Delete property"}
+        </button>
+      </div>
 
       <PropertyCover propertyId={property.property_id} tall>
         <div className="detail-hero">
@@ -468,6 +515,15 @@ export default function PropertyDetailPage({
                   >
                     <PencilIcon />
                   </button>
+                  <button
+                    type="button"
+                    className="icon-button icon-button-danger"
+                    title="Delete tenant"
+                    aria-label="Delete tenant"
+                    onClick={() => handleDeleteTenant(t)}
+                  >
+                    <TrashIcon />
+                  </button>
                 </div>
                 {t.lease_start && t.lease_end && (
                   <div className="tenant-term">
@@ -567,6 +623,8 @@ export default function PropertyDetailPage({
           )}
         </div>
       )}
+
+      {tab === "activity" && <ActivityLog propertyId={propertyId} />}
     </div>
   );
 }

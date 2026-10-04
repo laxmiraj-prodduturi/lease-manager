@@ -6,13 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents import runtime, store as agent_store
 from app.config import settings
-from app.routers import agent, auth, documents, leases, properties, settings as settings_router, tenants
-from app.services import db
+from app.routers import agent, audit as audit_router, auth, documents, leases, properties, settings as settings_router, tenants
+from app.services import audit, db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await db.init_indexes()
+    await audit.init_indexes()
     await agent_store.init_indexes()
     sweeper = asyncio.create_task(runtime.sweep_forever())
     yield
@@ -37,6 +38,7 @@ app.include_router(leases.router)
 app.include_router(agent.router)
 app.include_router(documents.router)
 app.include_router(settings_router.router)
+app.include_router(audit_router.router)
 
 
 @app.get("/api/health")

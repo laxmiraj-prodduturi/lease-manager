@@ -39,6 +39,22 @@ export function isVisible(field: FieldDef, answers: FormState): boolean {
   });
 }
 
+export function isFilled(value: FormValue | undefined): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "boolean") return true;
+  return String(value ?? "").trim() !== "";
+}
+
+// Whether a lease needs this field answered: the same rule the PDF uses to
+// print "[OWNER TO COMPLETE]" for a blank (backend lease_pdf
+// _blank_needs_flag) - not marked optional, no stated default, and in
+// effect given the other answers. A checkbox is never "missing": unticked
+// is an answer.
+export function isRequired(field: FieldDef, answers: FormState): boolean {
+  if (field.optional || field.default !== undefined || field.type === "checkbox") return false;
+  return isVisible(field, answers);
+}
+
 export function buildFormState(sections: FieldSection[], answers: LeaseAnswers): FormState {
   const state: FormState = {};
   for (const section of sections) {
@@ -66,12 +82,8 @@ export function Field({
   field: FieldDef;
   value: FormValue;
   onChange: (v: FormValue) => void;
-  // True only for fields with no safe fallback if left blank (e.g.
-  // Settings' landlord-identity fields) - unlike every other field here,
-  // leaving one of these blank doesn't just print a blank line, it blocks
-  // lease generation entirely (a 422). Changes the label and placeholder
-  // so that distinction is visible instead of looking like any other
-  // optional field.
+  // A field the lease needs answered (see isRequired, or Settings' identity
+  // rules). Marked with a red asterisk, and outlined while still empty.
   required?: boolean;
 }) {
   if (field.type === "checkbox") {
@@ -91,8 +103,11 @@ export function Field({
     const selected = Array.isArray(value) ? value : [];
     return (
       <div className="form-field">
-        <label>{field.q}</label>
-        <div className="form-choice-group">
+        <label>
+          {field.q}
+          {required && <RequiredMark />}
+        </label>
+        <div className={`form-choice-group${required && selected.length === 0 ? " form-choice-missing" : ""}`}>
           {(field.options ?? []).map((opt) => (
             <label key={opt.value} className="form-checkbox-row form-choice-option">
               <input
@@ -114,7 +129,7 @@ export function Field({
   }
 
   const placeholder = required
-    ? "Required — used on every lease you generate"
+    ? "Required"
     : field.default
       ? `default: ${field.default}`
       : "leave blank to print as a blank line";
@@ -123,7 +138,7 @@ export function Field({
     <div className="form-field">
       <label htmlFor={field.id}>
         {field.q}
-        {required && <span className="form-field-required">*</span>}
+        {required && <RequiredMark />}
       </label>
       <input
         id={field.id}
@@ -134,5 +149,13 @@ export function Field({
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
+  );
+}
+
+function RequiredMark() {
+  return (
+    <span className="form-field-required" title="Required" aria-label="required">
+      *
+    </span>
   );
 }
