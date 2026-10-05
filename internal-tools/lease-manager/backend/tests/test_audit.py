@@ -127,3 +127,19 @@ async def test_backfill_records_existing_records_once(owner, property_id):
     assert sorted(e["action"] for e in entries) == ["property.added", "tenant.added"]
     assert all(e["actor"] == "import" for e in entries)
     assert entries[0]["tenant_ids"] == [jane["tenant_id"]] or entries[1]["tenant_ids"] == [jane["tenant_id"]]
+
+
+async def test_entries_filter_by_who_and_what(owner, property_id):
+    jane = await tenant(owner, property_id)
+    await db.update_tenant(owner, jane["tenant_id"], {"rent": 2500})
+    with audit.acting_as("assistant", session_id="s-1"):
+        await db.update_tenant(owner, jane["tenant_id"], {"rent": 2600})
+
+    assert [e["action"] for e in await audit.list_entries(owner, category="tenant")] == [
+        "tenant.updated",
+        "tenant.updated",
+        "tenant.added",
+    ]
+    assert [e["details"]["rent"]["to"] for e in await audit.list_entries(owner, actor="assistant")] == [2600]
+    assert [e["action"] for e in await audit.list_entries(owner, category="property")] == ["property.added"]
+    assert await audit.list_entries(owner, category="ten") == []  # a whole category, not a prefix

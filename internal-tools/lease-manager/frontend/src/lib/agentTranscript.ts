@@ -19,10 +19,20 @@ export interface Artifact {
   draft_download_path?: string;
   property_id?: string;
   address?: string;
+  file_name?: string;
+  document_type?: string;
+}
+
+// A file the owner attached to a message.
+export interface AttachedFile {
+  document_id: string;
+  filename: string;
+  size: number;
+  content_type: string;
 }
 
 export type Item =
-  | { kind: "user"; id: string; text: string }
+  | { kind: "user"; id: string; text: string; files: AttachedFile[] }
   | { kind: "assistant"; id: string; runId: string; text: string; streaming: boolean }
   | { kind: "activity"; id: string; runId: string; steps: Step[]; done: boolean }
   | {
@@ -52,6 +62,7 @@ const AGENT_LABELS: Record<string, string> = {
   tenants_agent: "Tenant specialist",
   leases_agent: "Lease specialist",
   signing_agent: "Signing specialist",
+  documents_agent: "Documents specialist",
 };
 
 function humanize(name: string): string {
@@ -87,7 +98,7 @@ export function applyEvent(t: Transcript, e: AgentEvent): Transcript {
   switch (e.type) {
     case "run.started":
       if (d.kind === "user") {
-        next.items = [...t.items, { kind: "user", id: `user-${e.run_id}`, text: d.message }];
+        next.items = [...t.items, { kind: "user", id: `user-${e.run_id}`, text: d.message, files: d.files ?? [] }];
       }
       return next;
 

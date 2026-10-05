@@ -8,12 +8,13 @@ can serve the stream.
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.agents import approvals, runtime, store
 from app.dependencies import get_current_owner_id
+from app.services import document_filing
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -24,15 +25,25 @@ KEEPALIVE_SECONDS = 15
 
 class RunRequest(BaseModel):
     session_id: str = Field(min_length=8, max_length=64)
-    message: str = Field(min_length=1, max_length=4000)
+    message: str = Field(default="", max_length=4000)
+    # Staged uploads (from POST /sessions/{id}/files) sent with this message.
+    file_ids: list[str] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def _something_to_send(self):
+        if not self.message.strip() and not self.file_ids:
+            raise ValueError("Send a message or attach a file")
+        return self
 
 
 @router.post("/runs")
 async def start_run(payload: RunRequest, owner_id: str = Depends(get_current_owner_id)):
     try:
-        run = await runtime.start_run(owner_id, payload.session_id, payload.message.strip())
+        run = await runtime.start_run(owner_id, payload.session_id, payload.message.strip(), payload.file_ids)
     except runtime.SessionBusy:
         raise HTTPException(status_code=409, detail="The assistant is still working on the last message.")
+    except runtime.AttachmentInvalid as e:
+        raise HTTPException(status_code=422, detail=str(e))
     return {"run_id": run["run_id"], "status": run["status"]}
 
 
@@ -91,6 +102,22 @@ async def session_history(session_id: str, owner_id: str = Depends(get_current_o
     to rebuild the transcript and timeline after a page reload.
     """
     return await store.session_events(owner_id, session_id)
+
+
+@router.post("/sessions/{session_id}/files")
+async def upload_file(session_id: str, file: UploadFile, owner_id: str = Depends(get_current_owner_id)):
+    """Stages a file the owner attached in the chat. It's stored but not
+    filed: the assistant reads it once the message it's attached to is
+    sent, and files it only on the owner's approval.
+    """
+    if not 8 <= len(session_id) <= 64:
+        raise HTTPException(status_code=422, detail="Invalid session id")
+    content = await file.read(document_filing.MAX_UPLOAD_BYTES + 1)
+    try:
+        doc = await document_filing.stage_upload(owner_id, session_id, file.filename or "file", content)
+    except document_filing.UploadRejected as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {k: doc[k] for k in ("document_id", "original_filename", "size", "content_type")}
 
 
 @router.post("/sessions/{session_id}/close")

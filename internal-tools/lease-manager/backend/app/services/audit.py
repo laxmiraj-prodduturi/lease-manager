@@ -12,6 +12,7 @@ signature. Who it was comes from acting_as(), which the assistant's approval
 path and the signature sync set around their writes; anything else is the
 owner.
 """
+import re
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -130,11 +131,15 @@ async def list_entries(
     property_id: str | None = None,
     tenant_id: str | None = None,
     lease_id: str | None = None,
+    actor: str | None = None,
+    category: str | None = None,
     before: str | None = None,
     limit: int = 50,
 ) -> list[dict]:
     """Newest first. `before` (the `cursor` of the last entry on the
-    previous page) pages back through older history.
+    previous page) pages back through older history. `actor` is one of
+    ACTORS; `category` is what was changed - the part of the action before
+    the dot ("lease" matches lease.created, lease.signed, ...).
     """
     query: dict = {"owner_id": db._oid(owner_id)}
     if property_id:
@@ -143,6 +148,10 @@ async def list_entries(
         query["tenant_ids"] = tenant_id
     if lease_id:
         query["lease_id"] = lease_id
+    if actor:
+        query["actor"] = actor
+    if category:
+        query["action"] = {"$regex": f"^{re.escape(category)}\\."}
     if before:
         query.update(_after_cursor(before))
     cursor = db._db().audit_log.find(query).sort([("ts", DESCENDING), ("_id", DESCENDING)]).limit(limit)

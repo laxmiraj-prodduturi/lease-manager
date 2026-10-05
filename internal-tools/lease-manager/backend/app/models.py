@@ -8,7 +8,9 @@ from pydantic import BaseModel, field_validator
 # file - neither describes a lease that's mid-signature.
 LeaseStatus = Literal["draft", "final", "out_for_signature", "signed"]
 TenantStatus = Literal["active", "past", "pending"]
-DocumentType = Literal["insurance", "signed_lease", "other"]
+# What an uploaded document is filed as. app/services/document_filing.py
+# names each stored file after its property, type and upload time.
+DocumentType = Literal["insurance", "signed_lease", "lease_draft", "receipt", "inspection", "notice", "other"]
 
 
 class Property(BaseModel):
@@ -183,27 +185,22 @@ class DocumentAnalysisResult(BaseModel):
     summary: str
 
 
-class DocumentAnalysisResponse(DocumentAnalysisResult):
-    matched_lease_id: Optional[str] = None
-    storage_uri: str
-    filename: str
+class Document(BaseModel):
+    """A filed document (see app/services/document_filing.py)."""
 
-
-class DocumentApplyRequest(BaseModel):
-    confirmed: bool
+    document_id: str
     document_type: DocumentType
-    storage_uri: str
-    matched_property_id: Optional[str] = None
-    matched_lease_id: Optional[str] = None
-    provider: str = ""
-    policy_number: str = ""
-    coverage_amount: float = 0
-    effective_date: str = ""
-    expiration_date: str = ""
-
-
-class DocumentApplyResponse(BaseModel):
-    status: Literal["applied", "cancelled"]
-    message: str
-    insurance_record: Optional[InsuranceRecord] = None
-    lease: Optional[Lease] = None
+    # A property_id, or "unassigned" when it was filed without one.
+    property_id: str
+    lease_id: Optional[str] = None
+    tenant_ids: list[str] = []
+    file_name: str
+    original_filename: str = ""
+    content_type: str = ""
+    size: int = 0
+    summary: str = ""
+    source: str = ""
+    details: dict = {}
+    insurance_id: Optional[str] = None
+    uploaded_at: str = ""
+    filed_at: str = ""

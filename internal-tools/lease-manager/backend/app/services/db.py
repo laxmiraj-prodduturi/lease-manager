@@ -20,7 +20,7 @@ Every function that changes business data also writes an entry to the
 audit log (app/services/audit.py), so the history can't miss a write path.
 """
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -87,6 +87,12 @@ async def init_indexes() -> None:
     await db.leases.create_index([("owner_id", 1), ("status", 1)])
     await db.insurance_records.create_index([("owner_id", 1), ("insurance_id", 1)], unique=True)
     await db.insurance_records.create_index([("owner_id", 1), ("property_id", 1)])
+    await db.documents.create_index([("owner_id", 1), ("document_id", 1)], unique=True)
+    await db.documents.create_index([("owner_id", 1), ("property_id", 1), ("filed_at", -1)])
+    await db.documents.create_index([("owner_id", 1), ("sha256", 1)])
+    await db.documents.create_index([("owner_id", 1), ("storage_key", 1)])
+    # Only staged (never filed) uploads carry expires_at; filing removes it.
+    await db.documents.create_index("expires_at", expireAfterSeconds=0)
 
 
 # ---------------------------------------------------------------------------
@@ -766,3 +772,142 @@ async def delete_property(owner_id: str, property_id: str) -> dict:
         details={"property": _strip(doc), **removed},
     )
     return {"property_id": property_id, **removed}
+
+
+# ---------------------------------------------------------------------------
+# Documents
+# ---------------------------------------------------------------------------
+#
+# One record per uploaded file. A chat upload starts "staged" (stored, not
+# yet tied to anything) and expires unless it's filed; filing gives it its
+# property, type, final storage key and any records it created. Files
+# stored directly (an upload button, a SignWell-completed lease) are
+# created already filed. app/services/document_filing.py drives all of it.
+
+STAGED_DOCUMENT_TTL = timedelta(days=7)
+
+
+async def create_staged_document(owner_id: str, fields: dict) -> dict:
+    now = datetime.now(timezone.utc)
+    row = {
+        "document_id": _new_id("doc"),
+        "status": "staged",
+        "uploaded_at": now,
+        **fields,
+    }
+    await _db().documents.insert_one({**row, "owner_id": _oid(owner_id), "expires_at": now + STAGED_DOCUMENT_TTL})
+    return row
+
+
+def _document(doc: dict | None) -> dict | None:
+    doc = _strip(doc)
+    if doc is None:
+        return None
+    doc.pop("expires_at", None)
+    for key in ("uploaded_at", "filed_at"):
+        if isinstance(doc.get(key), datetime):
+            doc[key] = doc[key].replace(tzinfo=doc[key].tzinfo or timezone.utc).isoformat()
+    return doc
+
+
+async def get_document(owner_id: str, document_id: str) -> dict | None:
+    return _document(await _db().documents.find_one({"owner_id": _oid(owner_id), "document_id": document_id}))
+
+
+async def set_document_analysis(owner_id: str, document_id: str, analysis: dict) -> None:
+    await _db().documents.update_one(
+        {"owner_id": _oid(owner_id), "document_id": document_id}, {"$set": {"analysis": analysis}}
+    )
+
+
+async def storage_key_taken(owner_id: str, storage_key: str) -> bool:
+    return await _db().documents.count_documents({"owner_id": _oid(owner_id), "storage_key": storage_key}, limit=1) > 0
+
+
+async def find_filed_documents_by_hash(owner_id: str, sha256: str) -> list[dict]:
+    cursor = _db().documents.find({"owner_id": _oid(owner_id), "sha256": sha256, "status": "filed"})
+    return [_document(d) for d in await cursor.to_list(length=None)]
+
+
+async def list_documents(owner_id: str, property_id: str | None = None) -> list[dict]:
+    query: dict = {"owner_id": _oid(owner_id), "status": "filed"}
+    if property_id:
+        query["property_id"] = property_id
+    cursor = _db().documents.find(query).sort("filed_at", -1)
+    return [_document(d) for d in await cursor.to_list(length=None)]
+
+
+def _filed_summary(doc: dict) -> str:
+    kind = str(doc.get("document_type", "document")).replace("_", " ")
+    return f"Document filed ({kind}): {doc.get('file_name', '')}"
+
+
+async def mark_document_filed(owner_id: str, document_id: str, fields: dict) -> dict:
+    """Moves a staged upload to filed, with its property, type and final
+    storage location. Raises LookupError if it isn't a staged upload of this
+    owner's (already filed, expired, or someone else's).
+    """
+    updates = {**fields, "status": "filed", "filed_at": datetime.now(timezone.utc)}
+    doc = await _db().documents.find_one_and_update(
+        {"owner_id": _oid(owner_id), "document_id": document_id, "status": "staged"},
+        {"$set": updates, "$unset": {"expires_at": ""}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if doc is None:
+        raise LookupError(f"No staged upload {document_id} - it may have been filed already or expired")
+    filed = _document(doc)
+    await audit.record(
+        owner_id,
+        "document.filed",
+        _filed_summary(filed),
+        property_ids=[filed.get("property_id")],
+        tenant_ids=filed.get("tenant_ids") or [],
+        lease_id=filed.get("lease_id"),
+        details={k: filed.get(k) for k in ("document_id", "document_type", "file_name", "original_filename", "storage_uri", "details")},
+    )
+    return filed
+
+
+async def add_filed_document(owner_id: str, fields: dict) -> dict:
+    """Records a file that was stored directly under its final name."""
+    now = datetime.now(timezone.utc)
+    row = {"document_id": _new_id("doc"), "status": "filed", "uploaded_at": now, "filed_at": now, **fields}
+    await _db().documents.insert_one({**row, "owner_id": _oid(owner_id)})
+    filed = _document(row)
+    await audit.record(
+        owner_id,
+        "document.filed",
+        _filed_summary(filed),
+        property_ids=[filed.get("property_id")],
+        tenant_ids=filed.get("tenant_ids") or [],
+        lease_id=filed.get("lease_id"),
+        details={k: filed.get(k) for k in ("document_id", "document_type", "file_name", "original_filename", "storage_uri")},
+    )
+    return filed
+
+
+async def find_unsigned_lease_by_tenant_name(owner_id: str, tenant_name: str, property_id: str | None = None) -> dict | None:
+    """The lease a signed copy most likely belongs to: one naming a tenant
+    with this name (case-insensitive) that isn't signed yet - preferring the
+    given property, then the furthest-along status, then the newest.
+    """
+    oid = _oid(owner_id)
+    name = tenant_name.strip().lower()
+    tenants = await _db().tenants.find({"owner_id": oid}).to_list(length=None)
+    tenant_ids = [t["tenant_id"] for t in tenants if t["name"].strip().lower() == name]
+    if not tenant_ids:
+        return None
+    candidates = await _db().leases.find(
+        {"owner_id": oid, "tenant_ids": {"$in": tenant_ids}, "status": {"$ne": "signed"}}
+    ).to_list(length=None)
+    if not candidates:
+        return None
+    best = max(
+        candidates,
+        key=lambda l: (
+            l.get("property_id") == property_id,
+            LEASE_STATUS_RANK.get(l.get("status"), 0),
+            l.get("generated_date", ""),
+        ),
+    )
+    return _strip(best)

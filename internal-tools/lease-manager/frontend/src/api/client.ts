@@ -62,6 +62,34 @@ export interface AuditEntry {
   cursor: string;
 }
 
+// A filed document (backend app/models.py Document). Not named Document,
+// which would shadow the DOM's.
+export interface StoredDocument {
+  document_id: string;
+  document_type: string;
+  // A property_id, or "unassigned".
+  property_id: string;
+  lease_id: string | null;
+  tenant_ids: string[];
+  file_name: string;
+  original_filename: string;
+  content_type: string;
+  size: number;
+  summary: string;
+  source: string;
+  details: Record<string, unknown>;
+  insurance_id: string | null;
+  uploaded_at: string;
+  filed_at: string;
+}
+
+export interface AgentUpload {
+  document_id: string;
+  original_filename: string;
+  size: number;
+  content_type: string;
+}
+
 export interface PendingAgentAction {
   action_id: string;
   session_id: string;
@@ -212,13 +240,28 @@ export const api = {
   getPropertyInsurance: (propertyId: string) =>
     request<InsuranceRecord[]>(`/properties/${propertyId}/insurance`),
 
-  getAuditEntries: (filter: { propertyId?: string; before?: string; limit?: number }) => {
+  getAuditEntries: (filter: {
+    propertyId?: string;
+    actor?: string;
+    category?: string;
+    before?: string;
+    limit?: number;
+  }) => {
     const params = new URLSearchParams();
     if (filter.propertyId) params.set("property_id", filter.propertyId);
+    if (filter.actor) params.set("actor", filter.actor);
+    if (filter.category) params.set("category", filter.category);
     if (filter.before) params.set("before", filter.before);
     if (filter.limit) params.set("limit", String(filter.limit));
     return request<AuditEntry[]>(`/audit?${params}`);
   },
+
+  listDocuments: (propertyId?: string) =>
+    request<StoredDocument[]>(`/documents${propertyId ? `?property_id=${encodeURIComponent(propertyId)}` : ""}`),
+
+  // Opens through the API, which redirects to a short-lived private S3 link.
+  documentFileUrl: (documentId: string, download = false) =>
+    `/api/documents/${encodeURIComponent(documentId)}/file${download ? "?download=true" : ""}`,
 
   getSettings: () => request<SettingsResponse>("/settings"),
 
@@ -289,11 +332,28 @@ export const api = {
 
   // The assistant. A run returns straight away; its progress arrives as
   // events over agentEventsUrl (Server-Sent Events, resumable with ?after).
-  startAgentRun: (sessionId: string, message: string) =>
+  startAgentRun: (sessionId: string, message: string, fileIds: string[] = []) =>
     request<{ run_id: string; status: string }>("/agent/runs", {
       method: "POST",
-      body: JSON.stringify({ session_id: sessionId, message }),
+      body: JSON.stringify({ session_id: sessionId, message, file_ids: fileIds }),
     }),
+
+  // Stages a file attached in the chat. It's stored but not filed until the
+  // assistant reads it and the owner approves filing it.
+  uploadAgentFile: async (sessionId: string, file: File): Promise<AgentUpload> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}/files`, {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    });
+    if (!res.ok) {
+      const detail = await res.text();
+      throw new Error(`${res.status} ${res.statusText}: ${detail}`);
+    }
+    return res.json();
+  },
 
   agentEventsUrl: (runId: string, after = 0) => `/api/agent/runs/${runId}/events?after=${after}`,
 

@@ -23,6 +23,7 @@ from google.genai import types
 from app.agents import approvals, runctx, store
 from app.agents.gate import GatePlugin
 from app.agents.sessions import MongoSessionService
+from app.services import db
 from app.agents.supervisor import AGENT as SUPERVISOR, build_supervisor
 
 logger = logging.getLogger(__name__)
@@ -63,10 +64,46 @@ def _launch(coro) -> None:
     task.add_done_callback(_tasks.discard)
 
 
-async def start_run(owner_id: str, session_id: str, message: str) -> dict:
+class AttachmentInvalid(ValueError):
+    pass
+
+
+async def _attachments(owner_id: str, session_id: str, file_ids: list[str]) -> list[dict]:
+    """The attached files, each a staged upload of this owner's, uploaded
+    in this conversation - a document_id from anywhere else is refused.
+    """
+    files = []
+    for document_id in dict.fromkeys(file_ids):
+        doc = await db.get_document(owner_id, document_id)
+        if doc is None or doc.get("status") != "staged" or doc.get("session_id") != session_id:
+            raise AttachmentInvalid(f"Attachment {document_id} isn't an upload in this conversation")
+        files.append(
+            {
+                "document_id": document_id,
+                "filename": doc["original_filename"],
+                "size": doc["size"],
+                "content_type": doc["content_type"],
+            }
+        )
+    return files
+
+
+def model_message(run: dict) -> str:
+    """What the model is given for a run: the owner's text, plus the files
+    they attached (by name and document_id) for the supervisor to hand on.
+    """
+    files = run.get("files") or []
+    if not files:
+        return run["message"]
+    listing = "; ".join(f"{f['filename']} (document_id: {f['document_id']})" for f in files)
+    return f"{run['message']}\n\n[Attached files: {listing}]".strip()
+
+
+async def start_run(owner_id: str, session_id: str, message: str, file_ids: list[str] | None = None) -> dict:
     if await store.session_busy(owner_id, session_id):
         raise SessionBusy(session_id)
-    run = await store.create_run(owner_id, session_id, message)
+    files = await _attachments(owner_id, session_id, file_ids or [])
+    run = await store.create_run(owner_id, session_id, message, files=files)
     _launch(_execute(owner_id, run))
     return run
 
@@ -162,11 +199,12 @@ async def _execute(owner_id: str, run: dict) -> None:
     try:
         await _wait_for_turn(owner_id, run)
         await store.set_run_status(owner_id, run_id, "running")
-        await ctx.emit("run.started", kind=run["kind"], **({"message": run["message"]} if run["kind"] == "user" else {}))
+        shown = {"message": run["message"], "files": run.get("files") or []} if run["kind"] == "user" else {}
+        await ctx.emit("run.started", kind=run["kind"], **shown)
         await _ensure_session(owner_id, session_id)
 
         stream = _TextStream(ctx)
-        content = types.Content(role="user", parts=[types.Part(text=run["message"])])
+        content = types.Content(role="user", parts=[types.Part(text=model_message(run))])
         config = RunConfig(streaming_mode=StreamingMode.SSE, max_llm_calls=MAX_LLM_CALLS)
         async with asyncio.timeout(MAX_RUN_SECONDS):
             async for event in runner().run_async(

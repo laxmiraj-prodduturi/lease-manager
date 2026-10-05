@@ -3886,3 +3886,205 @@ button,
     overflow-x: auto;
   }
 }
+
+/* Chat attachments */
+.chat-panel {
+  position: relative;
+}
+
+.chat-panel-dragging {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+.chat-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--accent-strong);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.chat-input .chat-attach-button {
+  flex: none;
+  width: 2.4rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.chat-input .chat-attach-button:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.chat-attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0.85rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.chat-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.3rem 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  font-size: 0.78rem;
+}
+
+.chat-attachment-name {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-attachment-meta {
+  color: var(--text-faint);
+}
+
+.chat-attachment-failed {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: var(--danger-soft);
+}
+
+.chat-attachment-failed .chat-attachment-meta {
+  color: var(--danger);
+}
+
+.chat-attachment button {
+  padding: 0 0.35rem;
+  min-height: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.chat-message-files {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.chat-message-files li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+}
+
+.chat-message-files span {
+  opacity: 0.75;
+}
+
+/* Documents (property tab and Documents page) */
+.document-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.document-name > svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+}
+
+.document-name a {
+  overflow-wrap: anywhere;
+}
+
+.document-type {
+  white-space: nowrap;
+}
+
+.document-type-insurance {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.document-type-signed_lease {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.document-type-lease_draft,
+.document-type-notice {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.document-type-receipt,
+.document-type-inspection {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.document-type-other {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+.document-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.document-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  min-width: 12rem;
+}
+
+.document-count {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .document-filters label {
+    flex: 1 1 100%;
+  }
+
+  .document-count {
+    margin-left: 0;
+  }
+}
+
+/* Portfolio-wide activity: which property an entry touched */
+.activity-property {
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-weight: 500;
+}

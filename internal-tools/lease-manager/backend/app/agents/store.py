@@ -58,7 +58,9 @@ async def init_indexes() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def create_run(owner_id: str, session_id: str, message: str, kind: str = "user") -> dict:
+async def create_run(
+    owner_id: str, session_id: str, message: str, kind: str = "user", files: list[dict] | None = None
+) -> dict:
     now = _now()
     doc = {
         "run_id": f"run-{uuid.uuid4().hex[:12]}",
@@ -69,6 +71,9 @@ async def create_run(owner_id: str, session_id: str, message: str, kind: str = "
         # the owner typed - the transcript shows it differently.
         "kind": kind,
         "message": message,
+        # Files the owner attached to this message: [{document_id, filename,
+        # size, content_type}], shown as chips and handed to the model.
+        "files": files or [],
         "status": "queued",
         "event_seq": 0,
         "tool_calls": 0,

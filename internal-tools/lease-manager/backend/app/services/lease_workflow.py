@@ -8,7 +8,7 @@ own surface (an HTTP status, or an error the model can read).
 """
 import datetime
 
-from app.services import attachments, audit, db, signwell, storage
+from app.services import attachments, audit, db, document_filing, signwell
 from app.services.lease_pdf import build_pdf
 from app.services.lease_pipeline import (
     MOVE_IN_LINES,
@@ -249,16 +249,19 @@ async def sync_signature(owner_id: str, lease: dict) -> None:
 
     if signwell.is_completed(document):
         pdf_bytes = await signwell.completed_pdf(document_id)
-        uri = await storage.upload_signed_lease(
-            owner_id,
-            lease["property_id"],
-            lease["tenant_ids"][0],
-            f"{lease['lease_id']}-signed.pdf",
-            pdf_bytes,
-        )
         # The signers finished it, not whoever happened to refresh.
         with audit.acting_as("signwell", document_id=document_id):
-            await db.update_lease_signed(owner_id, lease["lease_id"], uri)
+            filed = await document_filing.store_and_file(
+                owner_id,
+                property_id=lease["property_id"],
+                document_type="signed_lease",
+                content=pdf_bytes,
+                original_filename=f"{lease['lease_id']}-signed.pdf",
+                source="signwell",
+                lease_id=lease["lease_id"],
+                tenant_ids=lease.get("tenant_ids") or [],
+            )
+            await db.update_lease_signed(owner_id, lease["lease_id"], filed["storage_uri"])
     elif signwell.is_dead(document):
         # Declined, expired or voided: drop back to final so it can be
         # corrected and re-sent, rather than sitting out for signature for

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { AuditEntry, api } from "../api/client";
+import { AuditEntry, Property, api } from "../api/client";
 
 const PAGE_SIZE = 50;
 
-const ACTOR_LABEL: Record<AuditEntry["actor"], string> = {
+export const ACTOR_LABEL: Record<AuditEntry["actor"], string> = {
   owner: "You",
   assistant: "Assistant",
   signwell: "SignWell",
@@ -40,7 +40,18 @@ function detailRows(details: Record<string, any>): { field: string; text: string
   });
 }
 
-export default function ActivityLog({ propertyId }: { propertyId: string }) {
+interface Props {
+  // Filters; all optional - with none, it's every change in the portfolio.
+  propertyId?: string;
+  actor?: string;
+  category?: string;
+  // When given, each entry names the properties it touched.
+  properties?: Property[];
+  emptyMessage?: string;
+}
+
+export default function ActivityLog({ propertyId, actor, category, properties, emptyMessage }: Props) {
+  const addressOf = new Map((properties ?? []).map((p) => [p.property_id, p.street || p.address]));
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
@@ -50,7 +61,7 @@ export default function ActivityLog({ propertyId }: { propertyId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const page = await api.getAuditEntries({ propertyId, before, limit: PAGE_SIZE });
+      const page = await api.getAuditEntries({ propertyId, actor, category, before, limit: PAGE_SIZE });
       setEntries((prev) => (before ? [...prev, ...page] : page));
       setHasMore(page.length === PAGE_SIZE);
     } catch (e) {
@@ -64,12 +75,12 @@ export default function ActivityLog({ propertyId }: { propertyId: string }) {
     setEntries([]);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propertyId]);
+  }, [propertyId, actor, category]);
 
   if (!loading && !error && entries.length === 0) {
     return (
       <div className="card">
-        <div className="empty-state">No activity recorded for this property yet.</div>
+        <div className="empty-state">{emptyMessage ?? "No activity recorded for this property yet."}</div>
       </div>
     );
   }
@@ -87,6 +98,12 @@ export default function ActivityLog({ propertyId }: { propertyId: string }) {
                 <div className="activity-meta">
                   <span className={`activity-actor activity-actor-${e.actor}`}>{ACTOR_LABEL[e.actor] ?? e.actor}</span>
                   <time dateTime={e.ts}>{formatWhen(e.ts)}</time>
+                  {properties &&
+                    e.property_ids.map((pid) => (
+                      <span key={pid} className="activity-property">
+                        {pid === "unassigned" ? "Unassigned" : addressOf.get(pid) ?? "Deleted property"}
+                      </span>
+                    ))}
                 </div>
                 {rows.length > 0 && (
                   <details className="activity-details">

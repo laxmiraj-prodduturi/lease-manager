@@ -32,7 +32,7 @@ class AddPropertyArgs(BaseModel):
     hoa_name: str = Field(default="", description="HOA name, optional.")
 
 
-@tool(agent=AGENT, args=NoArgs, shared_with=("tenants", "leases", "signing"))
+@tool(agent=AGENT, args=NoArgs, shared_with=("tenants", "leases", "signing", "documents"))
 async def list_properties(ctx: ToolCtx, args: NoArgs) -> list[dict]:
     """Lists every rental property with its property_id, address, unit count,
     current rent (sum of its active tenants' rent - 0 if vacant), and current

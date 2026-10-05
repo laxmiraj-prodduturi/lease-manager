@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { InsuranceRecord, Lease, Property, Tenant, api } from "../api/client";
+import { InsuranceRecord, Lease, Property, StoredDocument, Tenant, api } from "../api/client";
+import DocumentList from "../components/DocumentList";
 import ActivityLog from "../components/ActivityLog";
 import LeaseTable from "../components/LeaseTable";
 import { StatusBadge } from "../components/StatusBadge";
@@ -24,13 +25,14 @@ import {
   UsersIcon,
 } from "../components/icons";
 
-type Tab = "overview" | "tenants" | "leases" | "insurance" | "activity";
+type Tab = "overview" | "tenants" | "leases" | "insurance" | "documents" | "activity";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "tenants", label: "Tenants" },
   { id: "leases", label: "Leases" },
   { id: "insurance", label: "Insurance" },
+  { id: "documents", label: "Documents" },
   { id: "activity", label: "Activity" },
 ];
 
@@ -147,6 +149,7 @@ export default function PropertyDetailPage({
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [leases, setLeases] = useState<Lease[]>([]);
   const [insurance, setInsurance] = useState<InsuranceRecord[]>([]);
+  const [documents, setDocuments] = useState<StoredDocument[]>([]);
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,18 +157,20 @@ export default function PropertyDetailPage({
   const [deleting, setDeleting] = useState(false);
 
   async function loadAll() {
-    const [property, tenants, allLeases, insurance] = await Promise.all([
+    const [property, tenants, allLeases, insurance, documents] = await Promise.all([
       api.getProperty(propertyId),
       api.getTenants(propertyId),
       api.getLeases(),
       // Insurance is the newest endpoint and the least essential; a failure
       // here shouldn't blank the whole page.
       api.getPropertyInsurance(propertyId).catch(() => [] as InsuranceRecord[]),
+      api.listDocuments(propertyId).catch(() => [] as StoredDocument[]),
     ]);
     setProperty(property);
     setTenants(tenants);
     setLeases(allLeases.filter((l) => l.property_id === propertyId));
     setInsurance(insurance);
+    setDocuments(documents);
   }
 
   useEffect(() => {
@@ -366,7 +371,9 @@ export default function PropertyDetailPage({
                 ? leases.length
                 : t.id === "insurance"
                   ? insurance.length
-                  : null;
+                  : t.id === "documents"
+                    ? documents.length
+                    : null;
           return (
             <button
               key={t.id}
@@ -622,6 +629,13 @@ export default function PropertyDetailPage({
             </div>
           )}
         </div>
+      )}
+
+      {tab === "documents" && (
+        <DocumentList
+          documents={documents}
+          emptyMessage="No documents for this property yet — attach one in the chat (📎) and the assistant will file it here."
+        />
       )}
 
       {tab === "activity" && <ActivityLog propertyId={propertyId} />}
