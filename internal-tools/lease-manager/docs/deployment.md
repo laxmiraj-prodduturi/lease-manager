@@ -1,93 +1,93 @@
 # Deploying Lease Manager
 
-How to take the app from `./dev.sh` on a laptop to a hosted MVP. It is sized
-for one landlord (or a handful of invited users): one server, one database,
-the existing S3 bucket.
+Production runs on one AWS Lightsail server, sized for one landlord (or a
+handful of invited users). About $13-14 a month on AWS, plus OpenAI usage.
 
-## Target setup
+## Setup
 
 ```
-Browser ──HTTPS──▶ AWS App Runner (one container)
-                     ├─ FastAPI: /api/*            (uvicorn, no --reload)
-                     └─ FastAPI: built frontend    (frontend/dist, same origin)
+Browser ──HTTPS──▶ Lightsail server "lease-manager-prod" (2 GB, Ubuntu 24.04)
+                     docker compose (deploy/docker-compose.yml)
+                     ├─ caddy   :80/:443  HTTPS certificate, renewed automatically
+                     ├─ app     FastAPI: /api/* and the built frontend (same origin)
+                     └─ mongo   MongoDB 7, internal network only, password-protected
                           │
-                          ├─▶ MongoDB Atlas        (replica set, daily backups)
-                          ├─▶ S3  lease-manager-664418979724   (via instance role)
-                          ├─▶ SES                  (via instance role)
-                          ├─▶ OpenAI               (assistant + document reading)
+                          ├─▶ S3  lease-manager-prod-664418979724  (IAM user lease-manager-prod)
+                          ├─▶ SES                                  (same IAM user)
+                          ├─▶ OpenAI
                           └─▶ SignWell, Google Places
 ```
 
-**One origin for both.** The frontend calls `/api/...` relative to its own
-address, so the API and the built frontend must be served from the same
-domain. Simplest: FastAPI serves `frontend/dist` as static files. (Not built
-yet - see "Still to build".)
+| | |
+|---|---|
+| Address | https://100-59-178-174.sslip.io (sslip.io maps the name to the IP; swap for a real domain later) |
+| Static IP | `lease-manager-prod-ip` = 100.59.178.174 |
+| SSH | `ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174` - port 22 open only to the IP it was set up from; widen in Lightsail > Networking if yours changes |
+| Code on the server | `~/lease-manager` (a copy of this folder) |
+| Settings | `~/lease-manager/deploy/.env` (template: `deploy/.env.prod.example`) |
+| Backups | nightly `mongodump` to `s3://lease-manager-prod-664418979724/backups/mongo/`, kept 30 days (`deploy/backup.sh`, cron 03:30 UTC) |
 
-**One instance.** Assistant runs, the stale-run sweeper and the rate limiter
-live in the API process. That is correct for one instance; scaling out
-later means moving the rate limiter to Redis and the run worker to a queue.
+**One app process.** Assistant runs, the stale-run sweeper and the rate
+limiter live in the API process, so the app runs one uvicorn worker.
+Scaling out later means moving those to Redis and a queue.
 
-**Why App Runner.** It builds and runs one container, terminates HTTPS,
-scales to a minimum of one instance, and gives the container an IAM role -
-so no AWS keys in environment variables. Lightsail containers or a single
-EC2 instance with Caddy also work; the steps are the same apart from HTTPS.
+**The prod bucket is separate** from the development bucket
+(`lease-manager-664418979724`). The IAM user can reach only the prod bucket
+and SES sending. Lightsail servers can't take an IAM role, so the user's
+access key lives in `deploy/.env` (mode 600); rotate it from IAM now and then.
 
-## Steps
+## Deploy an update
 
-1. **Database.** Create a MongoDB Atlas cluster (M10 for backups; M0 is
-   fine to trial). Allow only App Runner's egress. Decide whether production
-   starts empty (recommended - local data includes test records) or from a
-   cleaned `mongodump`.
-2. **IAM role** for the container, allowing only:
-   - `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on
-     `arn:aws:s3:::lease-manager-664418979724/*`, and `s3:ListBucket` on the bucket;
-   - `ses:SendEmail` from the verified sender identity.
-3. **SES.** Verify the sender address (`SES_SENDER_EMAIL`), then request
-   production access so tenants can receive mail.
-4. **Container.** Build from `backend/` with the frontend's `dist/` copied in;
-   run `uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers`
-   (no `--reload`). Health check: `GET /api/health`.
-5. **Environment** (App Runner environment / Secrets Manager):
+From this folder on your laptop, after committing:
 
-   | Variable | Production value |
-   |---|---|
-   | `APP_ENV` | `production` |
-   | `JWT_SECRET` | 64 random hex characters (`python -c 'import secrets; print(secrets.token_hex(32))'`) |
-   | `COOKIE_SECURE` | `true` |
-   | `CORS_ORIGIN` | `https://<your domain>` |
-   | `TRUST_PROXY_HEADERS` | `true` (App Runner sets `X-Forwarded-For`) |
-   | `SIGNUP_ALLOWLIST` | the emails allowed to create accounts |
-   | `MONGO_URI` / `MONGO_DB_NAME` | Atlas connection string / `lease_manager` |
-   | `S3_BUCKET_NAME` / `S3_REGION` | `lease-manager-664418979724` / `us-east-1` (no access keys - the role) |
-   | `SES_SENDER_EMAIL` / `SES_REGION` | verified sender / `us-east-1` |
-   | `OPENAI_API_KEY`, `GOOGLE_PLACES_API_KEY`, `SIGNWELL_API_KEY` | from each service |
-   | `SIGNWELL_TEST_MODE` | `false` only once leases are legally reviewed |
+```sh
+git archive --format=tar HEAD:internal-tools/lease-manager \
+  | ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174 'tar -x -C ~/lease-manager'
+ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174 \
+  'cd ~/lease-manager/deploy && docker compose up -d --build && docker image prune -f'
+```
 
-   The app refuses to start in production without a strong `JWT_SECRET`,
-   `COOKIE_SECURE=true` and a real `CORS_ORIGIN` (`app/startup_checks.py`),
-   and logs a warning for test-mode SignWell, an empty allowlist or no SES.
-6. **Domain.** Point a custom domain at App Runner; it issues the TLS
-   certificate.
-7. **Monitoring.** Turn on App Runner logs/alarms (5xx rate, health check),
-   an uptime check on `/api/health`, and a usage limit + alert on the
-   OpenAI account.
+Check: `curl https://100-59-178-174.sslip.io/api/health`. Logs:
+`docker compose logs -f app` on the server.
+
+## First-time server setup (already done)
+
+1. Lightsail: instance `lease-manager-prod` (us-east-1a, `small_3_0`),
+   static IP attached, ports 80/443 open, 22 limited to one IP.
+2. `deploy/server-setup.sh`: Docker, 1 GB swap, unattended security
+   updates, the nightly backup cron.
+3. `deploy/.env` from `.env.prod.example`, with a fresh `JWT_SECRET` and
+   `MONGO_PASSWORD`.
+4. `docker compose up -d --build`.
+
+The app refuses to start in production without a strong `JWT_SECRET`,
+`COOKIE_SECURE=true` and a real `CORS_ORIGIN` (`app/startup_checks.py`),
+and logs warnings for test-mode SignWell, an empty allowlist, no SES sender
+or no bucket.
+
+## Restore a backup
+
+```sh
+aws s3 cp s3://lease-manager-prod-664418979724/backups/mongo/<file>.archive.gz - \
+  | ssh ... 'cd ~/lease-manager/deploy && set -a && . ./.env && docker compose exec -T mongo \
+      mongorestore --archive --gzip --drop -u "$MONGO_USER" -p "$MONGO_PASSWORD" --authenticationDatabase admin'
+```
+
+Lightsail can also take daily snapshots of the whole server
+(Lightsail > lease-manager-prod > Snapshots > Automatic).
 
 ## Go-live checklist
 
 - [ ] Revoke the unused Google Cloud key `backend/service-account.json`
       (project `newagent-d20a1`) and delete the file.
+- [ ] Restrict the Google Places key: it ships in the frontend bundle, so
+      limit it to the production address (HTTP referrer) and Places API.
 - [ ] Lawyer review of the lease templates, the Additional Signature
-      Addendum and the tenant reminder emails.
-- [ ] One full walkthrough on the deployed app: sign up (allowlisted) ->
-      settings -> property -> tenants -> lease -> review -> send for signature
-      (SignWell test mode) -> sign -> chat upload -> documents -> reminders.
-- [ ] Run `python -m scripts.backfill_audit_log` against production data if
-      it was migrated (gives existing records a starting history).
-- [ ] Re-upload the mold booklet if the bucket changes:
-      `python -m scripts.upload_lease_attachments`.
-
-## Still to build
-
-- Serve `frontend/dist` from FastAPI (static mount + index.html fallback).
-- A `Dockerfile` (backend + built frontend) and an App Runner service
-  definition.
+      Addendum and the tenant reminder emails; then `SIGNWELL_TEST_MODE=false`.
+- [ ] SES: verify a sender address, set `SES_SENDER_EMAIL`, request
+      production access so tenants can receive mail.
+- [ ] One full walkthrough on production: sign up -> settings -> property ->
+      tenants -> lease -> review -> send for signature (test mode) -> sign ->
+      chat upload -> documents -> reminders.
+- [ ] Set a monthly usage limit on the OpenAI account; raise the AWS budget
+      alert to about $20.

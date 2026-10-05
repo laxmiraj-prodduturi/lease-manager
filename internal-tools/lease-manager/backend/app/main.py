@@ -1,8 +1,11 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app.agents import runtime, store as agent_store
 from app import startup_checks
@@ -48,3 +51,26 @@ app.include_router(reminders_router.router)
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+
+def mount_frontend(app: FastAPI, dist_dir: str) -> None:
+    """Serves the built frontend on the same origin as the API. Any path
+    that isn't a file in dist gets index.html, since the app does its own
+    page switching. Registered last, so every /api route wins."""
+    dist = Path(dist_dir).resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        file = (dist / path).resolve()
+        if path and file.is_file() and file.is_relative_to(dist):
+            # Vite fingerprints everything under assets/, so it can be cached for good.
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+            return FileResponse(file, headers={"Cache-Control": cache})
+        return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+if settings.frontend_dist:
+    mount_frontend(app, settings.frontend_dist)

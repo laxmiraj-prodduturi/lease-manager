@@ -81,3 +81,34 @@ async def test_assistant_messages_are_rate_limited(owner, monkeypatch):
     finally:
         app.dependency_overrides.clear()
     assert codes[:40] == [200] * 40 and codes[40] == 429
+
+
+def test_serves_the_built_frontend_beside_the_api(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.main import mount_frontend
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html>app</html>")
+    (tmp_path / "assets" / "app-1a2b.js").write_text("console.log(1)")
+    (tmp_path.parent / "secret.txt").write_text("nope")
+    app = FastAPI()
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    mount_frontend(app, str(tmp_path))
+    client = TestClient(app)
+
+    assert client.get("/api/health").json() == {"status": "ok"}
+    asset = client.get("/assets/app-1a2b.js")
+    assert asset.text == "console.log(1)" and "immutable" in asset.headers["cache-control"]
+    # Unknown pages get the app, which picks the page itself.
+    assert client.get("/").text == "<html>app</html>"
+    assert client.get("/properties/abc").text == "<html>app</html>"
+    # Unknown API paths stay 404s, and nothing outside dist is reachable.
+    assert client.get("/api/nope").status_code == 404
+    assert "nope" not in client.get("/../secret.txt").text
+    assert "nope" not in client.get("/%2e%2e/secret.txt").text

@@ -1,0 +1,12 @@
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+**/*.tsbuildinfo
+frontend/dist
+backend/service-account.json
+backend/tests
+deploy

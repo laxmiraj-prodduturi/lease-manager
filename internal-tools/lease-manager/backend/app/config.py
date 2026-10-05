@@ -14,6 +14,10 @@ class Settings(BaseSettings):
 
     cors_origin: str = "http://127.0.0.1:5180"
 
+    # In production the API also serves the built frontend (frontend/dist),
+    # so both share one origin. Empty in development, where Vite serves it.
+    frontend_dist: str = ""
+
     openai_api_key: str = ""
 
     # LiteLLM model ids for the chat assistant (app/agents). The supervisor
