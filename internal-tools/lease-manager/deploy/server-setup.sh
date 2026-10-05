@@ -23,5 +23,5 @@ sudo dpkg-reconfigure -f noninteractive unattended-upgrades
 
 # Nightly backup at 03:30 server time (UTC).
 chmod +x "$HOME/lease-manager/deploy/backup.sh"
-( crontab -l 2>/dev/null | grep -v lease-manager/deploy/backup.sh ; \
+( crontab -l 2>/dev/null | grep -v lease-manager/deploy/backup.sh || true ; \
   echo "30 3 * * * $HOME/lease-manager/deploy/backup.sh >> $HOME/backup.log 2>&1" ) | crontab -
