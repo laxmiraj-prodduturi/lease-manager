@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.agents import approvals, runtime, store
 from app.dependencies import get_current_owner_id
-from app.services import document_filing
+from app.services import document_filing, rate_limit
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -38,6 +38,7 @@ class RunRequest(BaseModel):
 
 @router.post("/runs")
 async def start_run(payload: RunRequest, owner_id: str = Depends(get_current_owner_id)):
+    rate_limit.ASSISTANT.hit(owner_id)
     try:
         run = await runtime.start_run(owner_id, payload.session_id, payload.message.strip(), payload.file_ids)
     except runtime.SessionBusy:
@@ -112,6 +113,7 @@ async def upload_file(session_id: str, file: UploadFile, owner_id: str = Depends
     """
     if not 8 <= len(session_id) <= 64:
         raise HTTPException(status_code=422, detail="Invalid session id")
+    rate_limit.UPLOADS.hit(owner_id)
     content = await file.read(document_filing.MAX_UPLOAD_BYTES + 1)
     try:
         doc = await document_filing.stage_upload(owner_id, session_id, file.filename or "file", content)

@@ -1,17 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
 
-from app.config import settings
+from app.config import settings, signup_allowed
 from app.dependencies import get_current_owner_id
-from app.services import auth, db
+from app.services import auth, db, rate_limit
+
+MIN_PASSWORD_LENGTH = 10
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 class SignupRequest(BaseModel):
-    email: str
-    password: str
-    name: str
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
+    name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("email", "name")
+    @classmethod
+    def _trim(cls, value: str) -> str:
+        return value.strip()
 
 
 class LoginRequest(BaseModel):
@@ -39,7 +46,10 @@ def _set_session_cookie(response: Response, owner_id: str) -> None:
 
 
 @router.post("/signup", response_model=OwnerProfile)
-async def signup(payload: SignupRequest, response: Response):
+async def signup(payload: SignupRequest, request: Request, response: Response):
+    rate_limit.SIGNUP.hit(rate_limit.client_ip(request))
+    if not signup_allowed(payload.email):
+        raise HTTPException(status_code=403, detail="Sign-up is by invitation only. Ask the owner for access.")
     if await db.get_owner_by_email(payload.email):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     owner = await db.create_owner(payload.email, auth.hash_password(payload.password), payload.name)
@@ -52,7 +62,11 @@ async def signup(payload: SignupRequest, response: Response):
 
 
 @router.post("/login", response_model=OwnerProfile)
-async def login(payload: LoginRequest, response: Response):
+async def login(payload: LoginRequest, request: Request, response: Response):
+    # Per address and per account, so neither one IP trying many accounts nor
+    # many IPs trying one account gets unlimited guesses.
+    rate_limit.LOGIN.hit(f"ip:{rate_limit.client_ip(request)}")
+    rate_limit.LOGIN.hit(f"email:{payload.email.strip().lower()}")
     owner = await db.get_owner_by_email(payload.email)
     if owner is None or not auth.verify_password(payload.password, owner["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")

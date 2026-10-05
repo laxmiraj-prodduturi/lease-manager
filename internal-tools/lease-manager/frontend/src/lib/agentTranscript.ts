@@ -21,6 +21,10 @@ export interface Artifact {
   address?: string;
   file_name?: string;
   document_type?: string;
+  title?: string;
+  due_date?: string;
+  to?: string;
+  subject?: string;
 }
 
 // A file the owner attached to a message.
@@ -63,6 +67,7 @@ const AGENT_LABELS: Record<string, string> = {
   leases_agent: "Lease specialist",
   signing_agent: "Signing specialist",
   documents_agent: "Documents specialist",
+  reminders_agent: "Reminders specialist",
 };
 
 function humanize(name: string): string {

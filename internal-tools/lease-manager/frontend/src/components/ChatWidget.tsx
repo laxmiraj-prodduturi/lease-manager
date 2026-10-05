@@ -378,6 +378,18 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
             <CheckIcon size={13} /> Property added: {artifact.address}
           </div>
         );
+      case "reminder_created":
+        return (
+          <div className="agent-chip agent-chip-ok">
+            <CheckIcon size={13} /> Reminder set for {artifact.due_date}: {artifact.title}
+          </div>
+        );
+      case "email_sent":
+        return (
+          <div className="agent-chip agent-chip-ok">
+            <CheckIcon size={13} /> Email sent to {artifact.to}: “{artifact.subject}”
+          </div>
+        );
       case "document_filed":
         return (
           <div className="agent-chip agent-chip-ok">
@@ -550,8 +562,8 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
           <div className="chat-messages" ref={messagesRef}>
             {transcript.items.length === 0 && (
               <p className="chat-hint">
-                Try "Jane Doe is moving into the Fresno house Nov 1 at $2,400 — set her up and draft her lease",
-                or "which leases are waiting on signatures?"
+                Try "what needs attention?", "Jane Doe is moving into the Fresno house Nov 1 at $2,400 — set her up and
+                draft her lease", or "remind me Nov 1 to check the HOA bill"
               </p>
             )}
             {transcript.items.map(renderItem)}

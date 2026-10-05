@@ -59,7 +59,7 @@ class UpdateTenantArgs(BaseModel):
         return self.model_dump(mode="json", exclude={"tenant_id"}, exclude_none=True)
 
 
-@tool(agent=AGENT, args=ListTenantsArgs, shared_with=("leases", "signing", "documents"))
+@tool(agent=AGENT, args=ListTenantsArgs, shared_with=("leases", "signing", "documents", "reminders"))
 async def list_tenants(ctx: ToolCtx, args: ListTenantsArgs) -> list[dict]:
     """Lists tenants with their tenant_id, property_id, contact details,
     current agreed rent and lease dates - optionally for one property.

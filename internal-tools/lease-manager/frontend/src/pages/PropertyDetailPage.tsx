@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { InsuranceRecord, Lease, Property, StoredDocument, Tenant, api } from "../api/client";
+import { InsuranceRecord, Lease, Property, Reminder, StoredDocument, Tenant, api } from "../api/client";
+import ReminderList from "../components/ReminderList";
 import DocumentList from "../components/DocumentList";
 import ActivityLog from "../components/ActivityLog";
 import LeaseTable from "../components/LeaseTable";
@@ -150,6 +151,7 @@ export default function PropertyDetailPage({
   const [leases, setLeases] = useState<Lease[]>([]);
   const [insurance, setInsurance] = useState<InsuranceRecord[]>([]);
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -166,6 +168,10 @@ export default function PropertyDetailPage({
       api.getPropertyInsurance(propertyId).catch(() => [] as InsuranceRecord[]),
       api.listDocuments(propertyId).catch(() => [] as StoredDocument[]),
     ]);
+    api
+      .listReminders(propertyId)
+      .then((rs) => setReminders(rs.filter((r) => r.status === "open")))
+      .catch(() => setReminders([]));
     setProperty(property);
     setTenants(tenants);
     setLeases(allLeases.filter((l) => l.property_id === propertyId));
@@ -315,6 +321,18 @@ export default function PropertyDetailPage({
           </div>
         </div>
       </PropertyCover>
+
+      {reminders.length > 0 && (
+        <section className="property-reminders">
+          <ReminderList
+            reminders={reminders}
+            properties={[property]}
+            onChanged={loadAll}
+            onRequestChat={onRequestChat}
+            compact
+          />
+        </section>
+      )}
 
       <div className="stat-grid stat-grid-tight">
         <div className="stat-card">

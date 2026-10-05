@@ -83,6 +83,23 @@ export interface StoredDocument {
   filed_at: string;
 }
 
+// Something that needs the owner's attention (backend app/services/reminders.py).
+export interface Reminder {
+  reminder_id: string;
+  rule: string;
+  title: string;
+  detail: string;
+  event_date: string | null;
+  days_left: number | null;
+  // "todo": no date - something missing, like a policy or an email.
+  severity: "overdue" | "todo" | "soon" | "upcoming";
+  status: "open" | "snoozed";
+  snoozed_until?: string;
+  property_ids: string[];
+  lease_id: string | null;
+  tenant_ids: string[];
+}
+
 export interface AgentUpload {
   document_id: string;
   original_filename: string;
@@ -199,16 +216,76 @@ export interface SettingsResponse {
   updated_at: string | null;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    ...init,
-  });
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(`${res.status} ${res.statusText}: ${detail}`);
+// An API failure, with a message fit to show the owner. `detail` keeps the
+// server's structured detail (e.g. a lease's blocking issues).
+export class ApiError extends Error {
+  status: number;
+  detail: unknown;
+  constructor(status: number, message: string, detail: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
   }
+}
+
+// Fired when the session has expired, so the app can return to the login
+// screen instead of every page showing its own "401".
+export const SESSION_EXPIRED_EVENT = "lease-manager:session-expired";
+
+function describe(status: number, detail: unknown): string {
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors: [{loc: [..., "field"], msg}]
+    const parts = detail.map((d) => {
+      const field = Array.isArray(d?.loc) ? String(d.loc[d.loc.length - 1]).replace(/_/g, " ") : "";
+      return field ? `${field}: ${d.msg}` : String(d?.msg ?? d);
+    });
+    return `Please check: ${parts.join("; ")}`;
+  }
+  if (detail && typeof detail === "object" && "message" in detail) {
+    const d = detail as { message: string; blocking_issues?: string[] };
+    return d.blocking_issues?.length ? `${d.message} ${d.blocking_issues.join(" ")}` : d.message;
+  }
+  if (status === 401) return "Your session has expired. Please log in again.";
+  if (status === 404) return "That couldn't be found - it may have been deleted.";
+  if (status === 429) return "Too many requests in a short time. Wait a minute and try again.";
+  if (status >= 500) return "Something went wrong on our side. Please try again.";
+  return "That didn't work. Please try again.";
+}
+
+async function failure(res: Response, path: string): Promise<ApiError> {
+  let detail: unknown = null;
+  try {
+    detail = (await res.json())?.detail ?? null;
+  } catch {
+    /* not JSON (e.g. a proxy error page) */
+  }
+  // A 401 from login itself means wrong credentials, not an expired session.
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+  return new ApiError(res.status, describe(res.status, detail), detail);
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`/api${path}`, { credentials: "include", ...init });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.", null);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
+  if (!res.ok) throw await failure(res, path);
+  return res.json();
+}
+
+// For multipart uploads: the browser sets the multipart Content-Type itself.
+async function upload<T>(path: string, form: FormData): Promise<T> {
+  const res = await send(path, { method: "POST", body: form });
+  if (!res.ok) throw await failure(res, path);
   return res.json();
 }
 
@@ -224,7 +301,7 @@ export const api = {
   me: async (): Promise<OwnerProfile | null> => {
     const res = await fetch("/api/auth/me", { credentials: "include" });
     if (res.status === 401) return null;
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    if (!res.ok) throw await failure(res, "/auth/me");
     return res.json();
   },
 
@@ -255,6 +332,21 @@ export const api = {
     if (filter.limit) params.set("limit", String(filter.limit));
     return request<AuditEntry[]>(`/audit?${params}`);
   },
+
+  listReminders: (propertyId?: string) =>
+    request<Reminder[]>(`/reminders${propertyId ? `?property_id=${encodeURIComponent(propertyId)}` : ""}`),
+
+  snoozeReminder: (reminderId: string, days: number) =>
+    request<Reminder>(`/reminders/${encodeURIComponent(reminderId)}/snooze`, {
+      method: "POST",
+      body: JSON.stringify({ days }),
+    }),
+
+  dismissReminder: (reminderId: string) =>
+    request<Reminder>(`/reminders/${encodeURIComponent(reminderId)}/dismiss`, { method: "POST" }),
+
+  createReminder: (reminder: { title: string; due_date: string; note?: string; property_id?: string }) =>
+    request<Reminder>("/reminders", { method: "POST", body: JSON.stringify(reminder) }),
 
   listDocuments: (propertyId?: string) =>
     request<StoredDocument[]>(`/documents${propertyId ? `?property_id=${encodeURIComponent(propertyId)}` : ""}`),
@@ -340,19 +432,10 @@ export const api = {
 
   // Stages a file attached in the chat. It's stored but not filed until the
   // assistant reads it and the owner approves filing it.
-  uploadAgentFile: async (sessionId: string, file: File): Promise<AgentUpload> => {
+  uploadAgentFile: (sessionId: string, file: File): Promise<AgentUpload> => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`/api/agent/sessions/${encodeURIComponent(sessionId)}/files`, {
-      method: "POST",
-      credentials: "include",
-      body: formData,
-    });
-    if (!res.ok) {
-      const detail = await res.text();
-      throw new Error(`${res.status} ${res.statusText}: ${detail}`);
-    }
-    return res.json();
+    return upload<AgentUpload>(`/agent/sessions/${encodeURIComponent(sessionId)}/files`, formData);
   },
 
   agentEventsUrl: (runId: string, after = 0) => `/api/agent/runs/${runId}/events?after=${after}`,
@@ -374,18 +457,9 @@ export const api = {
       { method: "POST" }
     ),
 
-  uploadSignedLease: async (leaseId: string, file: File): Promise<Lease> => {
+  uploadSignedLease: (leaseId: string, file: File): Promise<Lease> => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`/api/leases/${leaseId}/signed`, {
-      method: "POST",
-      credentials: "include",
-      body: formData,
-    });
-    if (!res.ok) {
-      const detail = await res.text();
-      throw new Error(`${res.status} ${res.statusText}: ${detail}`);
-    }
-    return res.json();
+    return upload<Lease>(`/leases/${encodeURIComponent(leaseId)}/signed`, formData);
   },
 };

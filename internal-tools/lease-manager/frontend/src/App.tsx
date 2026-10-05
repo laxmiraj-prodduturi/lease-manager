@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { api, OwnerProfile } from "./api/client";
+import { api, OwnerProfile, SESSION_EXPIRED_EVENT } from "./api/client";
+import ErrorBoundary from "./components/ErrorBoundary";
 import PropertiesPage from "./pages/PropertiesPage";
 import PropertyDetailPage from "./pages/PropertyDetailPage";
 import LeaseReviewPage from "./pages/LeaseReviewPage";
 import SettingsPage from "./pages/SettingsPage";
 import DocumentsPage from "./pages/DocumentsPage";
 import ActivityPage from "./pages/ActivityPage";
+import RemindersPage from "./pages/RemindersPage";
 import AddPropertyPage from "./pages/AddPropertyPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
-import { ClockIcon, FileIcon, HomeIcon, LogoutIcon, PlusIcon, SettingsIcon } from "./components/icons";
+import { BellIcon, ClockIcon, FileIcon, HomeIcon, LogoutIcon, SettingsIcon } from "./components/icons";
 import { avatarTint } from "./components/ui";
 import { initials } from "./lib/leaseRows";
 
@@ -21,6 +23,7 @@ type Page =
   | { name: "settings" }
   | { name: "documents" }
   | { name: "activity" }
+  | { name: "reminders" }
   | { name: "add-property" };
 type AuthScreen = "login" | "signup";
 
@@ -30,12 +33,33 @@ export default function App() {
   const [page, setPage] = useState<Page>({ name: "properties" });
   const [propertiesKey, setPropertiesKey] = useState(0);
   const [chatPrompt, setChatPrompt] = useState<ChatPrompt | null>(null);
+  const [openReminders, setOpenReminders] = useState(0);
+
+  // The sidebar badge: how many reminders are open. Rechecked on every page
+  // change, since most actions that clear one happen on other pages.
+  const refreshReminderCount = () =>
+    api
+      .listReminders()
+      .then((rs) => setOpenReminders(rs.filter((r) => r.status === "open").length))
+      .catch(() => {
+        /* a badge is a convenience */
+      });
 
   // Pages swap in place rather than routing, so without this a long page
   // left scrolled down opens the next one mid-way.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+    if (owner && owner !== "loading") void refreshReminderCount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, owner]);
+
+  // Any request that finds the session expired sends the owner back to log
+  // in, rather than leaving each page to show its own error.
+  useEffect(() => {
+    const expired = () => setOwner(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  }, []);
 
   useEffect(() => {
     api.me().then(setOwner).catch(() => setOwner(null));
@@ -73,15 +97,24 @@ export default function App() {
     );
   }
 
-  // The property drill-down and lease review both live "under" Properties,
-  // so that entry stays highlighted while the owner is inside them.
+  // The property drill-down, lease review and Add property all live "under"
+  // Portfolio, so that entry stays highlighted while the owner is inside them.
   const section =
-    page.name === "settings" || page.name === "add-property" || page.name === "documents" || page.name === "activity"
+    page.name === "settings" ||
+    page.name === "documents" ||
+    page.name === "activity" ||
+    page.name === "reminders"
       ? page.name
       : "properties";
   const navItems = [
     { id: "properties", label: "Portfolio", icon: <HomeIcon />, go: goToProperties },
-    { id: "add-property", label: "Add property", icon: <PlusIcon />, go: () => setPage({ name: "add-property" }) },
+    {
+      id: "reminders",
+      label: "Reminders",
+      icon: <BellIcon />,
+      go: () => setPage({ name: "reminders" }),
+      badge: openReminders,
+    },
     { id: "documents", label: "Documents", icon: <FileIcon size={18} />, go: () => setPage({ name: "documents" }) },
     { id: "activity", label: "Activity", icon: <ClockIcon />, go: () => setPage({ name: "activity" }) },
     { id: "settings", label: "Lease settings", icon: <SettingsIcon />, go: () => setPage({ name: "settings" }) },
@@ -109,6 +142,7 @@ export default function App() {
             >
               {item.icon}
               <span>{item.label}</span>
+              {"badge" in item && item.badge ? <span className="side-badge">{item.badge}</span> : null}
             </button>
           ))}
         </nav>
@@ -126,6 +160,7 @@ export default function App() {
         </div>
       </aside>
       <main className="content">
+        <ErrorBoundary resetKey={page}>
         {page.name === "properties" && (
           <PropertiesPage
             key={propertiesKey}
@@ -148,9 +183,13 @@ export default function App() {
         {page.name === "settings" && <SettingsPage />}
         {page.name === "documents" && <DocumentsPage />}
         {page.name === "activity" && <ActivityPage />}
+        {page.name === "reminders" && (
+          <RemindersPage onRequestChat={requestChat} onOpenProperty={openProperty} onChanged={refreshReminderCount} />
+        )}
         {page.name === "add-property" && (
           <AddPropertyPage onAdded={handlePropertyAdded} onCancel={goToProperties} />
         )}
+        </ErrorBoundary>
       </main>
       <ChatWidget onOpenReview={openReview} prompt={chatPrompt} />
     </div>

@@ -62,10 +62,21 @@ async def call(owner_id: str, tool_name: str, args: dict) -> dict | None:
 # --- registry -----------------------------------------------------------------
 
 
+# Writes that run without a card, and why. Everything else that changes
+# data, or reaches a person, needs the owner's approval.
+NO_APPROVAL_WRITES = {
+    "refresh_signature_status": "only records what SignWell already says",
+    "snooze_reminder": "changes only the owner's own reminder list",
+    "dismiss_reminder": "changes only the owner's own reminder list",
+    "create_reminder": "changes only the owner's own reminder list",
+}
+
+
 def test_every_write_needs_approval_and_belongs_to_one_agent():
     for spec in registry.all_specs():
         if spec.effect is not registry.Effect.READ:
-            assert spec.needs_approval or spec.name == "refresh_signature_status", spec.name
+            assert spec.needs_approval or spec.name in NO_APPROVAL_WRITES, spec.name
+            assert spec.effect is not registry.Effect.EXTERNAL or spec.needs_approval, spec.name
             assert not spec.shared_with, spec.name
 
 
@@ -320,7 +331,9 @@ async def test_a_crashing_run_still_ends_its_stream(owner, monkeypatch):
 
     events = await store.run_events_after(owner, created["run_id"], 0)
     assert events[-1]["type"] == "run.failed"
-    assert "model unavailable" in events[-1]["data"]["error"]
+    assert "Something went wrong" in events[-1]["data"]["error"]
+    assert "model unavailable" not in events[-1]["data"]["error"]  # internals stay in the log
+    assert "model unavailable" in (await store.get_run(owner, created["run_id"]))["error"]
     assert (await store.get_run(owner, created["run_id"]))["status"] == "failed"
 
 

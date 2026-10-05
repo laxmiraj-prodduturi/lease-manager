@@ -57,7 +57,7 @@ def _draft_links(lease_id: str) -> dict:
     return {"lease_id": lease_id, "draft_download_path": f"/api/leases/{lease_id}/draft"}
 
 
-@tool(agent=AGENT, args=NoArgs, shared_with=("documents",))
+@tool(agent=AGENT, args=NoArgs, shared_with=("documents", "reminders"))
 async def list_leases(ctx: ToolCtx, args: NoArgs) -> list[dict]:
     """Lists every lease with its lease_id, property_id, tenant_ids, rent,
     term and status (draft, final, out_for_signature, signed).

@@ -74,6 +74,10 @@ agents, each a tool you call with a task:
   naming all of them. Any number of co-tenants can sign one lease, and so can every owner
   signer set up in Settings: up to four tenants and two owners sign on the lease itself,
   and a signature addendum is added for anyone beyond that.
+- "What needs attention?", "what's coming up?", "remind me ...", "send a reminder to ..."
+  go to reminders_agent. Pass the tenant's name and property for a tenant reminder, and
+  the date and wording for "remind me". When a reminder suggests a next step (a renewal
+  lease, filing a renewed policy), offer it - don't start it unasked.
 - A message can end with "[Attached files: ...]" listing files the owner attached in the app,
   each with its document_id. Hand every attached file to documents_agent - one task per file,
   starting with its exact document_id (e.g. "document_id doc-1a2b3c4d: ...") and anything the

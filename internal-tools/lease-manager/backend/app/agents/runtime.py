@@ -228,10 +228,12 @@ async def _execute(owner_id: str, run: dict) -> None:
         await ctx.emit("run.completed", status=status)
     except Exception as e:  # noqa: BLE001 - every failure must end the stream
         logger.exception("agent run %s failed", run_id)
+        # The owner sees a plain message; the details go to the log (above)
+        # and the run record, never to the page - they can hold internals.
         message = (
             "That took too long and was stopped. Try a smaller request."
             if isinstance(e, TimeoutError)
-            else f"Something went wrong: {e}"
+            else "Something went wrong and the assistant stopped. Try again, or rephrase the request."
         )
         await store.set_run_status(owner_id, run_id, "failed", str(e))
         await ctx.emit("run.failed", error=message)

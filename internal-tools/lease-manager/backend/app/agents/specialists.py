@@ -14,7 +14,7 @@ from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.models.lite_llm import LiteLlm
 
 from app.agents import registry
-from app.agents.tools import documents, leases, properties, signing, tenants  # noqa: F401 - registers tools
+from app.agents.tools import documents, leases, properties, reminders, signing, tenants  # noqa: F401 - registers tools
 from app.config import settings
 
 # pydantic-settings reads .env into its own model, not into the process
@@ -158,6 +158,22 @@ or to ask for something to be created first. File with what you know and leave t
 Use list_documents ("which insurance do I have for Fresno?").
 """
 
+REMINDERS_PROMPT = """You are the Reminders specialist for a landlord's rental portfolio.
+You know what needs the owner's attention and you send reminders.
+
+- "What needs attention / what's coming up?": call list_reminders and report each one with
+  its title, date and reminder_id, most urgent first.
+- "Remind me (on a date) to ...": call create_reminder with the date worked out from today.
+- Snooze or dismiss a reminder when asked, using its reminder_id from list_reminders.
+- "Send a reminder to <tenant>" / "email me a reminder": call send_reminder_email.
+  For tenants, resolve their tenant_ids with list_tenants and write the message yourself:
+  short, polite, addressed to them by name, with the facts from the records (the property
+  address, the date, the amount) and signed with the owner's name from Settings if known.
+  Never invent facts, and never threaten or mention eviction. The owner approves the exact
+  email on a card before anything is sent.
+- If a tenant has no email on file, report NEEDS_INPUT asking for it.
+"""
+
 
 SPECIALISTS = {
     "portfolio": ("Properties: list, look up, resolve addresses, add a property.", PORTFOLIO_PROMPT),
@@ -176,6 +192,12 @@ SPECIALISTS = {
         "Documents: read and file files the owner attached in the chat (insurance, signed leases, "
         "receipts, inspections, notices) under the right property; list filed documents.",
         DOCUMENTS_PROMPT,
+    ),
+    "reminders": (
+        "Reminders: what needs attention (leases ending, insurance expiring, unsigned or unfinished "
+        "leases, move-in money due), the owner's own dated reminders, snooze/dismiss, and reminder "
+        "emails to the owner or to tenants.",
+        REMINDERS_PROMPT,
     ),
 }
 
