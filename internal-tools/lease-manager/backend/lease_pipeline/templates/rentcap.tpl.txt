@@ -6,7 +6,7 @@ The following terms and conditions are hereby incorporated and made part of the 
 @@SEC@@I. RENT CAP AND JUST CAUSE ADDENDUM TERMS: California law limits the amount rent can be increased (Civil Code § 1947.12) and, after 12–24 months of continuous lawful occupancy, requires a statement of cause in any notice to terminate a tenancy (Civil Code § 1946.2).
 
 @@SEC@@II. EXEMPTIONS TO BOTH RENT CAP AND JUST CAUSE EVICTIONS: (1) Certificate of occupancy issued within the previous 15 years. (2) A two-unit property where one unit was owner-occupied throughout the tenancy. (3) Single-family residential property alienable separately, if the notice below is checked and delivered to Tenant:
-[[CB:rentcap_exempt:yes]] Notice of Exemption: This property is not subject to the rent limits of Civil Code § 1947.12 or the just cause requirements of § 1946.2, and the Owner is not a REIT, corporation, or LLC with a corporate member.
+[[CB:rentcap_exempt:yes]] Notice of Exemption: This property is not subject to the rent limits imposed by Section 1947.12 of the Civil Code and is not subject to the just cause requirements of Section 1946.2 of the Civil Code. This property meets the requirements of Sections 1947.12 (d)(5) and 1946.2 (e)(8) of the Civil Code and the owner is not any of the following: (1) a real estate investment trust, as defined by Section 856 of the Internal Revenue Code; (2) a corporation; or (3) a limited liability company in which at least one member is a corporation.
 
 @@SEC@@III. ADDITIONAL EXEMPTIONS APPLICABLE ONLY TO JUST CAUSE EVICTIONS: (1) Shared bathroom/kitchen facilities with an owner who maintains their principal residence there. (2) Single-family owner-occupied residences renting no more than two units or bedrooms.
 
