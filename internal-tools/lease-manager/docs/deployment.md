@@ -65,6 +65,12 @@ The app refuses to start in production without a strong `JWT_SECRET`,
 and logs warnings for test-mode SignWell, an empty allowlist, no SES sender
 or no bucket.
 
+"Forgot password?" emails a one-hour, one-time link through SES, built
+from `CORS_ORIGIN`. Without `SES_SENDER_EMAIL` and the AWS key, no email
+goes out (the page still says it did, so it never reveals who has an
+account). While SES is in the sandbox, each account's email must also be
+verified in SES before it can receive the link.
+
 ## Restore a backup
 
 ```sh

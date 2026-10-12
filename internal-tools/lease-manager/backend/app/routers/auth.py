@@ -1,9 +1,13 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from app.config import settings, signup_allowed
+from app.config import is_production, settings, signup_allowed
 from app.dependencies import get_current_owner_id
-from app.services import auth, db, rate_limit
+from app.services import auth, db, email, password_reset, rate_limit
+
+log = logging.getLogger(__name__)
 
 MIN_PASSWORD_LENGTH = 10
 
@@ -24,6 +28,15 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)
 
 
 class OwnerProfile(BaseModel):
@@ -72,6 +85,48 @@ async def login(payload: LoginRequest, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     _set_session_cookie(response, owner["owner_id"])
     return OwnerProfile(owner_id=owner["owner_id"], email=owner["email"], name=owner["name"])
+
+
+@router.post("/forgot-password")
+async def forgot_password(payload: ForgotPasswordRequest, request: Request):
+    # The same answer whether or not the account exists, so this can't be
+    # used to find out who has one.
+    rate_limit.PASSWORD_RESET.hit(f"ip:{rate_limit.client_ip(request)}")
+    rate_limit.PASSWORD_RESET.hit(f"email:{payload.email.strip().lower()}")
+    sent = {"status": "sent"}
+    owner = await db.get_owner_by_email(payload.email.strip())
+    if owner is None:
+        return sent
+    token = await password_reset.create(owner["owner_id"])
+    link = f"{settings.cors_origin.rstrip('/')}/?reset={token}"
+    body = (
+        f"Hi {owner['name']},\n\n"
+        "Someone asked to reset the password for your Lease Manager account. "
+        "To choose a new password, open this link within the next hour:\n\n"
+        f"{link}\n\n"
+        "If you didn't ask for this, ignore this email; your password stays the same.\n"
+    )
+    try:
+        await email.send_account_email(owner["email"], "Reset your Lease Manager password", body)
+    except email.EmailUnavailable as e:
+        log.warning("Password reset email not sent: %s", e)
+        if not is_production():
+            # Without SES in development, the link is only in the server log.
+            log.warning("Password reset link for %s: %s", owner["email"], link)
+    return sent
+
+
+@router.post("/reset-password", response_model=OwnerProfile)
+async def reset_password(payload: ResetPasswordRequest, request: Request, response: Response):
+    rate_limit.PASSWORD_RESET.hit(f"ip:{rate_limit.client_ip(request)}")
+    owner_id = await password_reset.redeem(payload.token, auth.hash_password(payload.password))
+    if owner_id is None:
+        raise HTTPException(
+            status_code=400, detail="This reset link has expired or was already used. Ask for a new one."
+        )
+    owner = await db.get_owner_by_id(owner_id)
+    _set_session_cookie(response, owner_id)
+    return OwnerProfile(owner_id=owner_id, email=owner["email"], name=owner["name"])
 
 
 @router.post("/logout")

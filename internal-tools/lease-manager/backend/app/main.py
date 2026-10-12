@@ -11,7 +11,7 @@ from app.agents import runtime, store as agent_store
 from app import startup_checks
 from app.config import settings
 from app.routers import agent, audit as audit_router, auth, reminders as reminders_router, documents, leases, properties, settings as settings_router, tenants
-from app.services import audit, db, reminders
+from app.services import audit, db, password_reset, reminders
 
 
 @asynccontextmanager
@@ -20,6 +20,7 @@ async def lifespan(app: FastAPI):
     await db.init_indexes()
     await audit.init_indexes()
     await reminders.init_indexes()
+    await password_reset.init_indexes()
     await agent_store.init_indexes()
     sweeper = asyncio.create_task(runtime.sweep_forever())
     yield

@@ -11,6 +11,8 @@ import RemindersPage from "./pages/RemindersPage";
 import AddPropertyPage from "./pages/AddPropertyPage";
 import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
 import { BellIcon, ClockIcon, FileIcon, HomeIcon, LogoutIcon, SettingsIcon } from "./components/icons";
 import { avatarTint } from "./components/ui";
@@ -25,11 +27,25 @@ type Page =
   | { name: "activity" }
   | { name: "reminders" }
   | { name: "add-property" };
-type AuthScreen = "login" | "signup";
+type AuthScreen = "login" | "signup" | "forgot-password";
+
+// A password reset email links to /?reset=<token>. Read it once, then drop
+// it from the address bar so the one-time link doesn't linger in history.
+function takeResetToken(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("reset");
+  if (token) {
+    params.delete("reset");
+    const query = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+  }
+  return token;
+}
 
 export default function App() {
   const [owner, setOwner] = useState<OwnerProfile | null | "loading">("loading");
   const [authScreen, setAuthScreen] = useState<AuthScreen>("login");
+  const [resetToken, setResetToken] = useState<string | null>(takeResetToken);
   const [page, setPage] = useState<Page>({ name: "properties" });
   const [propertiesKey, setPropertiesKey] = useState(0);
   const [chatPrompt, setChatPrompt] = useState<ChatPrompt | null>(null);
@@ -89,11 +105,38 @@ export default function App() {
     );
   }
 
+  // Shown even to someone already logged in: they opened the link to
+  // change this account's password.
+  if (resetToken) {
+    return (
+      <ResetPasswordPage
+        token={resetToken}
+        onReset={(o) => {
+          setResetToken(null);
+          setOwner(o);
+        }}
+        onRequestNewLink={() => {
+          setResetToken(null);
+          setOwner(null);
+          setAuthScreen("forgot-password");
+        }}
+      />
+    );
+  }
+
   if (owner === null) {
-    return authScreen === "login" ? (
-      <LoginPage onLoggedIn={setOwner} onSwitchToSignup={() => setAuthScreen("signup")} />
-    ) : (
-      <SignupPage onSignedUp={setOwner} onSwitchToLogin={() => setAuthScreen("login")} />
+    if (authScreen === "signup") {
+      return <SignupPage onSignedUp={setOwner} onSwitchToLogin={() => setAuthScreen("login")} />;
+    }
+    if (authScreen === "forgot-password") {
+      return <ForgotPasswordPage onBackToLogin={() => setAuthScreen("login")} />;
+    }
+    return (
+      <LoginPage
+        onLoggedIn={setOwner}
+        onSwitchToSignup={() => setAuthScreen("signup")}
+        onForgotPassword={() => setAuthScreen("forgot-password")}
+      />
     );
   }
 
