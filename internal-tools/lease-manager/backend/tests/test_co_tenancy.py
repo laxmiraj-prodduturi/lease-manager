@@ -302,3 +302,8 @@ async def test_move_in_balances_follow_payments_received(owner, property_id, hou
 
     # Overpaid: zero balance, not negative.
     assert apply_move_in_balances({"rent_amount": "2,660.00", "rent_payment_received": "3000"})["rent_balance_due"] == "0.00"
+
+
+def test_a_typed_dollar_sign_is_not_doubled():
+    filled = lease_pdf._fill_template("a sum of ${{late_charge_amount}} or more", {"late_charge_amount": "$100"})
+    assert filled == "a sum of $100 or more"

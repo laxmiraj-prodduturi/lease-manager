@@ -248,6 +248,10 @@ def _fill_template(text: str, answers: dict, signing_tags: dict[str, str] | None
         if v is None or v == "":
             return DEFAULT_BLANK if _blank_needs_flag(field_id, answers) else SILENT_BLANK
         s = str(v)
+        # The template already prints "$" before money fields, so an owner
+        # who typed "$100" would otherwise get "$$100".
+        if m.start() > 0 and m.string[m.start() - 1] == "$":
+            s = s.strip().lstrip("$").strip()
         return f"{BOLD_START}{s}{BOLD_END}" if field_id in BOLD_FIELDS else s
 
     return _FIELD_RE.sub(field_sub, out)
