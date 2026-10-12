@@ -129,6 +129,17 @@ async def test_the_rent_cap_exemption_uses_the_statutory_notice(owner, property_
     assert "☑ Notice of Exemption:" in filled
 
 
+async def test_every_signers_contact_details_print_on_the_lease(owner, property_id, household):
+    prop = await db.get_property(owner, property_id)
+    household.append(await add(owner, property_id, "Gurpreet Kaur", "gurpreet@example.com", phone="559-555-0104"))
+    answers = build_pipeline_answers(IDENTITY, prop, household, LEASE)
+    _, tags = signwell.plan_signing(await lease_workflow.signing_slots(owner, household))
+    main = lease_pdf.fill_all_templates(answers, tags)["main.tpl.txt"]
+    for address in ("jaswinder@", "rasulbaksh@", "sukhwinder@", "gurpreet@", "laxmi@", "priya@"):
+        assert f"{address}example.com" in main, address
+    assert "559-555-0104" in main
+
+
 async def test_a_fifth_tenant_signs_the_addendum(owner, property_id, household):
     prop = await db.get_property(owner, property_id)
     for name in ("Gurpreet Kaur", "Harjit Singh"):

@@ -420,6 +420,12 @@ def build_pipeline_answers(
         "tenant1_email": tenant.get("email", ""),
         "tenant1_phone": tenant.get("phone", ""),
         "tenant2_name": tenants[1]["name"] if len(tenants) > 1 else "",
+        # Not schema fields: each co-tenant's contact boxes, from their record.
+        **{
+            f"tenant{i + 1}_{field}": str(tenants[i].get(field) or "") if len(tenants) > i else ""
+            for i in (1, 2, 3)
+            for field in ("phone", "email")
+        },
         # Not schema fields: tenants 3 and 4 sign in blocks that only print
         # when they exist (the templates' @@IF lines).
         "tenant3_name": tenants[2]["name"] if len(tenants) > 2 else "",
@@ -437,6 +443,8 @@ def build_pipeline_answers(
         # signing email, or else the account's login email.
         "hp1_email": hp_signers[0]["email"] or owner_email,
         "hp2_name": hp_signers[1]["printed"] if len(hp_signers) > 1 else "",
+        # Not a schema field: owner 2's Settings signing email, where their invite goes.
+        "hp2_email": hp_signers[1]["email"] if len(hp_signers) > 1 else "",
         # Paragraph 52A's authorized-signer line belongs to the *entity*
         # block, so it stays blank for an individually-owned property
         # rather than naming signers under an unticked heading.
