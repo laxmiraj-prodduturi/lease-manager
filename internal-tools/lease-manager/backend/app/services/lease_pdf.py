@@ -337,12 +337,11 @@ def _xml_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-# Checkboxes as they print. A ticked box is a solid navy square with a white
-# tick, and an unticked one is drawn lighter, so the options that apply can
-# be picked out of a page at a glance.
-CHECKED_MARKUP = (
-    f'<font name="{FONT_BOLD}" color="#FFFFFF" backColor="{NAVY_HEX}">&#160;&#10004;&#160;</font>'
-)
+# Checkboxes as they print: the same thin box either way, ticked in navy
+# when it applies and grey when it doesn't, so the options that apply stand
+# out without a heavy mark.
+CHECKED_MARKUP = f'<font color="{NAVY_HEX}">&#9745;</font>'
+
 UNCHECKED_MARKUP = '<font color="#8C8C8C">&#9744;</font>'
 
 # Where the words of a ticked option end: the next box, a clause break, or
