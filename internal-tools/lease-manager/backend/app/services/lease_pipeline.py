@@ -129,6 +129,10 @@ DEFAULT_STANDING_DEFAULTS = {
     "num_mailbox_keys": "2",
     "locks_rekeyed": "have_not",
     "own_refrigerator": False,
+    # Paragraph 10: a written move-in condition record backs up any later
+    # deposit deduction, alongside the move-in photos California requires.
+    "condition_statement": "deliver",
+    "condition_statement_timing": "before_commencement",
     "liability_insurance_required": True,
     "liability_insurance_amount": "100,000",
     "subletting_short_term_prohibited": "applies",
@@ -405,6 +409,8 @@ def build_pipeline_answers(
         "num_mailbox_keys": defaults["num_mailbox_keys"],
         "locks_rekeyed": defaults["locks_rekeyed"],
         "own_refrigerator": defaults["own_refrigerator"],
+        "condition_statement": defaults["condition_statement"],
+        "condition_statement_timing": defaults["condition_statement_timing"],
         # Insurance & Other
         "liability_insurance_required": defaults["liability_insurance_required"],
         "liability_insurance_amount": defaults["liability_insurance_amount"],

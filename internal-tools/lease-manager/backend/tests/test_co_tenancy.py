@@ -302,3 +302,25 @@ async def test_move_in_balances_follow_payments_received(owner, property_id, hou
 
     # Overpaid: zero balance, not negative.
     assert apply_move_in_balances({"rent_amount": "2,660.00", "rent_payment_received": "3000"})["rent_balance_due"] == "0.00"
+
+
+@pytest.mark.parametrize(
+    "choice, timing, ticked",
+    [
+        ("deliver", "before_commencement", ["B. (i)", "prior to the Commencement Date"]),
+        ("tenant_list", "", ["C. Tenant will provide"]),
+        ("attached", "", ["A. Tenant's acknowledgment"]),
+    ],
+)
+async def test_paragraph_10_ticks_the_chosen_condition_record(owner, property_id, household, choice, timing, ticked):
+    prop = await db.get_property(owner, property_id)
+    answers = {
+        **build_pipeline_answers(IDENTITY, prop, household, LEASE),
+        "condition_statement": choice,
+        "condition_statement_timing": timing,
+    }
+    main = lease_pdf.fill_all_templates(answers)["main.tpl.txt"]
+    section = main[main.index("10. CONDITION OF PREMISES") : main.index("11. STOVE")]
+    assert section.count("☑") == len(ticked)
+    for text in ticked:
+        assert f"☑ {text}" in section, text
