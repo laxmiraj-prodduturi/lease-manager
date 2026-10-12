@@ -109,6 +109,37 @@ async def test_up_to_four_tenants_sign_on_the_lease_itself(owner, property_id, h
     assert pdf[:4] == b"%PDF"
 
 
+# Civil Code §§ 1946.2(e)(8)(B)(i) and 1947.12(d)(5)(B)(i): the exemption
+# only holds if the lease carries this notice word for word.
+STATUTORY_EXEMPTION_NOTICE = (
+    "This property is not subject to the rent limits imposed by Section 1947.12 of the Civil Code and is not "
+    "subject to the just cause requirements of Section 1946.2 of the Civil Code. This property meets the "
+    "requirements of Sections 1947.12 (d)(5) and 1946.2 (e)(8) of the Civil Code and the owner is not any of "
+    "the following: (1) a real estate investment trust, as defined by Section 856 of the Internal Revenue Code; "
+    "(2) a corporation; or (3) a limited liability company in which at least one member is a corporation."
+)
+
+
+async def test_the_rent_cap_exemption_uses_the_statutory_notice(owner, property_id, household):
+    prop = await db.get_property(owner, property_id)
+    answers = {**build_pipeline_answers(IDENTITY, prop, household, LEASE), "rentcap_exempt": "yes"}
+    _, tags = signwell.plan_signing(await lease_workflow.signing_slots(owner, household))
+    filled = lease_pdf.fill_all_templates(answers, tags)["rentcap.tpl.txt"]
+    assert STATUTORY_EXEMPTION_NOTICE in filled
+    assert "☑ Notice of Exemption:" in filled
+
+
+async def test_every_signers_contact_details_print_on_the_lease(owner, property_id, household):
+    prop = await db.get_property(owner, property_id)
+    household.append(await add(owner, property_id, "Gurpreet Kaur", "gurpreet@example.com", phone="559-555-0104"))
+    answers = build_pipeline_answers(IDENTITY, prop, household, LEASE)
+    _, tags = signwell.plan_signing(await lease_workflow.signing_slots(owner, household))
+    main = lease_pdf.fill_all_templates(answers, tags)["main.tpl.txt"]
+    for address in ("jaswinder@", "rasulbaksh@", "sukhwinder@", "gurpreet@", "laxmi@", "priya@"):
+        assert f"{address}example.com" in main, address
+    assert "559-555-0104" in main
+
+
 async def test_a_fifth_tenant_signs_the_addendum(owner, property_id, household):
     prop = await db.get_property(owner, property_id)
     for name in ("Gurpreet Kaur", "Harjit Singh"):

@@ -175,6 +175,14 @@ def _depends_on_satisfied(depends_on: dict, answers: dict) -> bool:
     return True
 
 
+# Co-signers' contact boxes: filled from their tenant record or Settings,
+# and left as a plain blank when that has nothing - like tenant 1's. Not in
+# the review form, so the printed email is always the one the invite uses.
+OPTIONAL_CONTACT_FIELDS = frozenset(
+    {f"tenant{i}_{field}" for i in (2, 3, 4) for field in ("phone", "email")} | {"hp2_email"}
+)
+
+
 def _blank_needs_flag(field_id: str, answers: dict) -> bool:
     """False (render a plain blank) when a missing value isn't actually an
     unresolved fact: the field is marked optional, has a schema "default"
@@ -185,6 +193,8 @@ def _blank_needs_flag(field_id: str, answers: dict) -> bool:
     "[OWNER TO COMPLETE]") only for a field that's actually relevant here
     and still missing.
     """
+    if field_id in OPTIONAL_CONTACT_FIELDS:
+        return False
     meta = _field_meta().get(field_id)
     if meta is None:
         return True
