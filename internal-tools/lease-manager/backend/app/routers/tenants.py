@@ -31,3 +31,14 @@ async def update_tenant(
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.delete("/{tenant_id}")
+async def delete_tenant(tenant_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Deletes a tenant, and any lease naming only them; they're removed
+    from leases shared with co-tenants.
+    """
+    try:
+        return await db.delete_tenant(owner_id, tenant_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))

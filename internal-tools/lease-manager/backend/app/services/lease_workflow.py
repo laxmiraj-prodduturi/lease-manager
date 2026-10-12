@@ -8,9 +8,18 @@ own surface (an HTTP status, or an error the model can read).
 """
 import datetime
 
-from app.services import db, signwell, storage
+from app.services import attachments, audit, db, document_filing, signwell
 from app.services.lease_pdf import build_pdf
-from app.services.lease_pipeline import MissingTemplateError, build_pipeline_answers, load_field_schema, merge_answers
+from app.services.lease_pipeline import (
+    MOVE_IN_LINES,
+    MissingTemplateError,
+    apply_move_in_balances,
+    build_pipeline_answers,
+    housing_provider_signers,
+    load_field_schema,
+    merge_answers,
+    tenant_signers,
+)
 from app.services.lease_validation import blocking_issues, issue_messages, validate_answers
 
 
@@ -70,14 +79,16 @@ async def current_answers(owner_id: str, lease: dict) -> tuple[dict, dict, list[
     """
     property_, tenants = await load_property_and_tenants(owner_id, lease)
     template = await db.get_standard_template(owner_id)
-    defaults = build_pipeline_answers(template, property_, tenants, lease)
-    return property_, merge_answers(defaults, lease.get("extra_answers") or {}), tenants
+    owner = await db.get_owner_by_id(owner_id) or {}
+    defaults = build_pipeline_answers(template, property_, tenants, lease, owner_email=owner.get("email", ""))
+    answers = apply_move_in_balances(merge_answers(defaults, lease.get("extra_answers") or {}))
+    return property_, answers, tenants
 
 
 async def review(owner_id: str, lease_id: str) -> dict:
     lease = await get_lease(owner_id, lease_id)
     _, answers, tenants = await current_answers(owner_id, lease)
-    issues = validate_answers(answers, tenant_count=len(tenants))
+    issues = validate_answers(answers, signers=await signing_slots(owner_id, tenants))
     return {
         "schema": load_field_schema(),
         "answers": answers,
@@ -87,21 +98,28 @@ async def review(owner_id: str, lease_id: str) -> dict:
     }
 
 
+# Answers that are always calculated (see apply_move_in_balances), so a
+# saved copy would only ever be stale.
+COMPUTED_ANSWERS = {balance_id for _, _, balance_id in MOVE_IN_LINES}
+
+
 async def save_answers(owner_id: str, lease_id: str, answers: dict) -> None:
     await get_lease(owner_id, lease_id)
+    answers = {k: v for k, v in answers.items() if k not in COMPUTED_ANSWERS}
     await db.update_lease_answers(owner_id, lease_id, answers)
 
 
 async def render_draft(owner_id: str, lease_id: str) -> bytes:
     lease = await get_lease(owner_id, lease_id)
     property_, answers, tenants = await current_answers(owner_id, lease)
-    issues = validate_answers(answers, tenant_count=len(tenants))
+    issues = validate_answers(answers, signers=await signing_slots(owner_id, tenants))
     return build_pdf(
         answers,
         property_["address"],
         lease.get("notes", ""),
         answers["agreement_date"],
         issues=issue_messages(issues),
+        appendix=await attachments.lease_attachments(),
     )
 
 
@@ -112,49 +130,35 @@ async def mark_ready(owner_id: str, lease_id: str) -> dict:
     """
     lease = await get_lease(owner_id, lease_id)
     _, answers, tenants = await current_answers(owner_id, lease)
-    blocking = blocking_issues(validate_answers(answers, tenant_count=len(tenants)))
+    blocking = blocking_issues(validate_answers(answers, signers=await signing_slots(owner_id, tenants)))
     if blocking:
         raise LeaseNotReady("This lease isn't ready to sign yet.", blocking)
     await db.update_lease_status(owner_id, lease_id, "final")
     return await db.get_lease(owner_id, lease_id)
 
 
-async def _signing_slots(owner_id: str, tenants: list[dict]) -> list[dict]:
+async def signing_slots(owner_id: str, tenants: list[dict]) -> list[dict]:
     """Every place this lease gets signed, in signing order: each co-tenant
-    first, then the landlord countersigning last, so the lease is only
-    executed on the owner's side once all tenants have actually signed.
+    first, then each owner signer, so the lease is only executed on the
+    owner's side once all tenants have actually signed. Signers beyond the
+    form's two blocks per side sign the Additional Signature Addendum.
 
     These are signature *slots*, not recipients - two slots can belong to
-    one person (see signwell.plan_signing). The landlord's invite goes to
-    their Settings signing email, falling back to the account's login email,
-    so an owner who never filled that in still gets their countersignature
-    request somewhere they'll see it.
+    one person (see signwell.plan_signing). The first owner signer's invite
+    goes to their Settings signing email, falling back to the account's
+    login email, so an owner who never filled that in still gets their
+    countersignature request somewhere they'll see it. Further owner
+    signers have no fallback: their invite can't go to someone else.
     """
     template = await db.get_standard_template(owner_id) or {}
-    owner = await db.get_owner_by_id(owner_id)
+    owner = await db.get_owner_by_id(owner_id) or {}
 
-    # The printed form has exactly two Tenant signature slots; a third
-    # co-tenant needs the Additional Signature Addendum, which
-    # lease_validation already flags.
-    slots = [
-        {"slot": f"tenant{i + 1}", "name": t["name"], "email": t.get("email", "")}
-        for i, t in enumerate(tenants[:2])
-    ]
-    slots.append(
-        {
-            "slot": "hp1",
-            "name": (
-                str(template.get("landlord_trustee_1") or "").strip()
-                or str(template.get("landlord_name") or "").strip()
-                or (owner or {}).get("name", "Housing Provider")
-            ),
-            "email": (
-                str(template.get("landlord_signing_email") or "").strip()
-                or (owner or {}).get("email", "")
-            ),
-        }
-    )
-    return slots
+    slots = [{k: s[k] for k in ("slot", "name", "email")} for s in tenant_signers(tenants)]
+    hp = [{k: s[k] for k in ("slot", "name", "email")} for s in housing_provider_signers(template)]
+    if not hp:
+        hp = [{"slot": "hp1", "name": str(template.get("landlord_name") or "").strip() or owner.get("name", "Housing Provider"), "email": ""}]
+    hp[0]["email"] = hp[0]["email"] or owner.get("email", "")
+    return slots + hp
 
 
 async def send_for_signature(owner_id: str, lease_id: str) -> dict:
@@ -178,14 +182,21 @@ async def send_for_signature(owner_id: str, lease_id: str) -> dict:
         raise LeaseStateConflict("This lease is already signed.")
 
     property_, answers, tenants = await current_answers(owner_id, lease)
-    blocking = blocking_issues(validate_answers(answers, tenant_count=len(tenants)))
+    blocking = blocking_issues(validate_answers(answers, signers=await signing_slots(owner_id, tenants)))
     if blocking:
         raise LeaseNotReady("This lease isn't ready to send for signature yet.", blocking)
 
+    slots = await signing_slots(owner_id, tenants)
+    no_email = [s["name"] for s in slots if not s["email"]]
+    if no_email:
+        raise LeaseNotReady(
+            "Everyone who signs needs an email address for their invite.",
+            [f"{name} has no email address on file." for name in no_email],
+        )
     # Recipients and tags are built together: a signer number is a position
     # in the recipients list, and that list collapses slots which share an
     # email address into one person.
-    recipients, signing_tags = signwell.plan_signing(await _signing_slots(owner_id, tenants))
+    recipients, signing_tags = signwell.plan_signing(slots)
 
     pdf_bytes = build_pdf(
         answers,
@@ -197,6 +208,7 @@ async def send_for_signature(owner_id: str, lease_id: str) -> dict:
         # is being asked to sign would be worse than useless.
         issues=None,
         signing_tags=signing_tags,
+        appendix=await attachments.lease_attachments(),
     )
 
     document = await signwell.send_for_signature(
@@ -237,19 +249,25 @@ async def sync_signature(owner_id: str, lease: dict) -> None:
 
     if signwell.is_completed(document):
         pdf_bytes = await signwell.completed_pdf(document_id)
-        uri = await storage.upload_signed_lease(
-            owner_id,
-            lease["property_id"],
-            lease["tenant_ids"][0],
-            f"{lease['lease_id']}-signed.pdf",
-            pdf_bytes,
-        )
-        await db.update_lease_signed(owner_id, lease["lease_id"], uri)
+        # The signers finished it, not whoever happened to refresh.
+        with audit.acting_as("signwell", document_id=document_id):
+            filed = await document_filing.store_and_file(
+                owner_id,
+                property_id=lease["property_id"],
+                document_type="signed_lease",
+                content=pdf_bytes,
+                original_filename=f"{lease['lease_id']}-signed.pdf",
+                source="signwell",
+                lease_id=lease["lease_id"],
+                tenant_ids=lease.get("tenant_ids") or [],
+            )
+            await db.update_lease_signed(owner_id, lease["lease_id"], filed["storage_uri"])
     elif signwell.is_dead(document):
         # Declined, expired or voided: drop back to final so it can be
         # corrected and re-sent, rather than sitting out for signature for
         # a signature that is never coming.
-        await db.update_lease_status(owner_id, lease["lease_id"], "final")
+        with audit.acting_as("signwell", document_id=document_id):
+            await db.update_lease_status(owner_id, lease["lease_id"], "final")
 
 
 async def refresh_all_signatures(owner_id: str) -> list[dict]:

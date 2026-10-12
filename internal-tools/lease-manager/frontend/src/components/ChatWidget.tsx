@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { DragEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { AgentEvent, api } from "../api/client";
 import {
@@ -11,7 +11,37 @@ import {
   emptyTranscript,
   openRuns,
 } from "../lib/agentTranscript";
-import { CheckIcon, SparkleIcon } from "./icons";
+import { CheckIcon, FileIcon, PaperclipIcon, SparkleIcon } from "./icons";
+
+// What can be attached: the server checks the actual bytes too, this just
+// fails fast in the browser.
+const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_FILES_PER_MESSAGE = 5;
+
+interface Attachment {
+  localId: string;
+  name: string;
+  size: number;
+  status: "uploading" | "ready" | "failed";
+  documentId?: string;
+  error?: string;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const DOCUMENT_TYPE_LABEL: Record<string, string> = {
+  insurance: "Insurance policy",
+  signed_lease: "Signed lease",
+  lease_draft: "Lease draft",
+  receipt: "Receipt",
+  inspection: "Inspection",
+  notice: "Notice",
+  other: "Document",
+};
 
 // A message another page wants the assistant to pick up (e.g. the Properties
 // table asking it to collect a tenant's missing lease dates). The nonce makes
@@ -84,6 +114,9 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
   const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<Set<string>>(new Set());
   const [pendingCount, setPendingCount] = useState(0);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const streams = useRef<Map<string, EventSource>>(new Map());
   const handledPromptNonce = useRef<number | null>(null);
@@ -148,19 +181,75 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [transcript, open]);
 
-  async function sendMessage(text: string) {
-    if (!text || busy) return;
+  async function sendMessage(text: string, fileIds: string[] = []): Promise<boolean> {
+    if ((!text && fileIds.length === 0) || busy) return false;
     setStarting(true);
     setError(null);
     try {
-      const { run_id } = await api.startAgentRun(sessionId, text);
+      const { run_id } = await api.startAgentRun(sessionId, text, fileIds);
       attach(run_id);
+      return true;
     } catch (e) {
       setError(errorMessage(e));
+      return false;
     } finally {
       setStarting(false);
     }
   }
+
+  // Each file uploads (to staging) as soon as it's picked, so sending is
+  // instant; nothing is filed until the assistant reads it and the owner
+  // approves.
+  function addFiles(list: FileList | File[]) {
+    const files = Array.from(list);
+    const room = MAX_FILES_PER_MESSAGE - attachments.length;
+    if (files.length > room) setError(`Up to ${MAX_FILES_PER_MESSAGE} files per message.`);
+    for (const file of files.slice(0, Math.max(room, 0))) {
+      const localId = crypto.randomUUID();
+      const problem = !ACCEPTED_TYPES.includes(file.type)
+        ? "Only PDF, JPG or PNG"
+        : file.size > MAX_FILE_BYTES
+          ? "Larger than 15 MB"
+          : null;
+      setAttachments((prev) => [
+        ...prev,
+        { localId, name: file.name, size: file.size, status: problem ? "failed" : "uploading", error: problem ?? undefined },
+      ]);
+      if (problem) continue;
+      api
+        .uploadAgentFile(sessionId, file)
+        .then((up) =>
+          setAttachments((prev) =>
+            prev.map((a) => (a.localId === localId ? { ...a, status: "ready", documentId: up.document_id } : a))
+          )
+        )
+        .catch((e) =>
+          setAttachments((prev) =>
+            prev.map((a) => (a.localId === localId ? { ...a, status: "failed", error: errorMessage(e) } : a))
+          )
+        );
+    }
+  }
+
+  function removeAttachment(localId: string) {
+    setAttachments((prev) => prev.filter((a) => a.localId !== localId));
+  }
+
+  function handleDragOver(e: DragEvent) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setDragging(true);
+  }
+
+  function handleDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  }
+
+  const uploadingFiles = attachments.some((a) => a.status === "uploading");
+  const readyFiles = attachments.filter((a) => a.status === "ready");
 
   useEffect(() => {
     if (!prompt || handledPromptNonce.current === prompt.nonce) return;
@@ -174,9 +263,12 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
-    if (!text) return;
-    setInput("");
-    await sendMessage(text);
+    if ((!text && readyFiles.length === 0) || uploadingFiles) return;
+    const sent = await sendMessage(text, readyFiles.map((a) => a.documentId!));
+    if (sent) {
+      setInput("");
+      setAttachments([]);
+    }
   }
 
   async function resolve(actionId: string, approve: boolean) {
@@ -213,9 +305,34 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
     }
   }
 
-  function startNewConversation() {
+  // A new chat gets a fresh session id, which is a fresh model session on the
+  // server: nothing said in the old conversation is carried over. Approvals
+  // still waiting in the old one would vanish from view, so they're cancelled
+  // (after asking) rather than stranded until they expire.
+  async function startNewConversation() {
     if (busy) return;
+    if (
+      pendingCount > 0 &&
+      !window.confirm(
+        `${pendingCount} change${pendingCount === 1 ? " is" : "s are"} still waiting for your approval. ` +
+          "Starting a new chat will cancel " +
+          (pendingCount === 1 ? "it" : "them") +
+          ". Continue?"
+      )
+    ) {
+      return;
+    }
     setError(null);
+    try {
+      await api.closeAgentSession(sessionId);
+    } catch (e) {
+      setError(errorMessage(e));
+      return;
+    }
+    setInput("");
+    setAttachments([]);
+    setUploaded(new Set());
+    setPendingCount(0);
     setSessionId(newSessionId());
   }
 
@@ -261,6 +378,25 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
             <CheckIcon size={13} /> Property added: {artifact.address}
           </div>
         );
+      case "reminder_created":
+        return (
+          <div className="agent-chip agent-chip-ok">
+            <CheckIcon size={13} /> Reminder set for {artifact.due_date}: {artifact.title}
+          </div>
+        );
+      case "email_sent":
+        return (
+          <div className="agent-chip agent-chip-ok">
+            <CheckIcon size={13} /> Email sent to {artifact.to}: “{artifact.subject}”
+          </div>
+        );
+      case "document_filed":
+        return (
+          <div className="agent-chip agent-chip-ok">
+            <CheckIcon size={13} /> {DOCUMENT_TYPE_LABEL[artifact.document_type ?? ""] ?? "Document"} filed as{" "}
+            {artifact.file_name}
+          </div>
+        );
       case "signature_sent":
         return (
           <div className="agent-chip agent-chip-ok">
@@ -292,7 +428,18 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
         return (
           <div key={item.id} className="chat-message chat-message-user">
             <div className="chat-bubble">
-              <ReactMarkdown>{item.text}</ReactMarkdown>
+              {item.text && <ReactMarkdown>{item.text}</ReactMarkdown>}
+              {item.files.length > 0 && (
+                <ul className="chat-message-files">
+                  {item.files.map((f) => (
+                    <li key={f.document_id}>
+                      <FileIcon size={13} />
+                      {f.filename}
+                      <span>{formatSize(f.size)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         );
@@ -377,7 +524,15 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
   return (
     <div className="chat-widget">
       {open ? (
-        <div className="chat-panel">
+        <div
+          className={`chat-panel${dragging ? " chat-panel-dragging" : ""}`}
+          onDragOver={handleDragOver}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          }}
+          onDrop={handleDrop}
+        >
+          {dragging && <div className="chat-drop-hint">Drop to attach — PDF, JPG or PNG</div>}
           <div className="chat-header">
             <div>
               <div className="chat-header-title">
@@ -394,10 +549,10 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
                 type="button"
                 className="agent-new-chat"
                 onClick={startNewConversation}
-                disabled={busy}
-                title="Start a new conversation"
+                disabled={busy || transcript.items.length === 0}
+                title="Start a new chat - the assistant won't see this conversation"
               >
-                New
+                New chat
               </button>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close">
                 ×
@@ -407,8 +562,8 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
           <div className="chat-messages" ref={messagesRef}>
             {transcript.items.length === 0 && (
               <p className="chat-hint">
-                Try "Jane Doe is moving into the Fresno house Nov 1 at $2,400 — set her up and draft her lease",
-                or "which leases are waiting on signatures?"
+                Try "what needs attention?", "Jane Doe is moving into the Fresno house Nov 1 at $2,400 — set her up and
+                draft her lease", or "remind me Nov 1 to check the HOA bill"
               </p>
             )}
             {transcript.items.map(renderItem)}
@@ -421,14 +576,57 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
             )}
             {error && <p className="error">{error}</p>}
           </div>
+          {attachments.length > 0 && (
+            <ul className="chat-attachments">
+              {attachments.map((a) => (
+                <li key={a.localId} className={`chat-attachment chat-attachment-${a.status}`} title={a.error ?? a.name}>
+                  <FileIcon size={14} />
+                  <span className="chat-attachment-name">{a.name}</span>
+                  <span className="chat-attachment-meta">
+                    {a.status === "uploading" ? "Uploading…" : a.status === "failed" ? a.error : formatSize(a.size)}
+                  </span>
+                  <button type="button" aria-label={`Remove ${a.name}`} onClick={() => removeAttachment(a.localId)}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <form className="chat-input" onSubmit={handleSubmit}>
+            <button
+              type="button"
+              className="chat-attach-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy || attachments.length >= MAX_FILES_PER_MESSAGE}
+              title="Attach insurance, a signed lease, a receipt…"
+              aria-label="Attach files"
+            >
+              <PaperclipIcon />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={busy ? "The assistant is working…" : "Message the lease assistant…"}
+              placeholder={
+                busy
+                  ? "The assistant is working…"
+                  : readyFiles.length
+                    ? "Add a note (optional), e.g. “renewal for Fresno”"
+                    : "Message the lease assistant…"
+              }
               disabled={busy}
             />
-            <button type="submit" disabled={busy || !input.trim()}>
+            <button type="submit" disabled={busy || uploadingFiles || (!input.trim() && readyFiles.length === 0)}>
               Send
             </button>
           </form>

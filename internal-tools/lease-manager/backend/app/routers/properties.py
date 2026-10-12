@@ -36,3 +36,12 @@ async def get_property_insurance(property_id: str, owner_id: str = Depends(get_c
     if await db.get_property(owner_id, property_id) is None:
         raise HTTPException(status_code=404, detail="Property not found")
     return await db.list_insurance_records(owner_id, property_id)
+
+
+@router.delete("/{property_id}")
+async def delete_property(property_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Deletes a property with its tenants, leases and insurance records."""
+    try:
+        return await db.delete_property(owner_id, property_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))

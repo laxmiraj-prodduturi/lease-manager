@@ -8,7 +8,9 @@ from pydantic import BaseModel, field_validator
 # file - neither describes a lease that's mid-signature.
 LeaseStatus = Literal["draft", "final", "out_for_signature", "signed"]
 TenantStatus = Literal["active", "past", "pending"]
-DocumentType = Literal["insurance", "signed_lease", "other"]
+# What an uploaded document is filed as. app/services/document_filing.py
+# names each stored file after its property, type and upload time.
+DocumentType = Literal["insurance", "signed_lease", "lease_draft", "receipt", "inspection", "notice", "other"]
 
 
 class Property(BaseModel):
@@ -19,10 +21,10 @@ class Property(BaseModel):
     state: str = ""
     postal_code: str = ""
     unit_count: int
-    # Not stored - computed by db.list_properties() as the sum of this
-    # property's active tenants' rent (0 if vacant). Rent is set per
-    # tenant now, not per property - see Tenant.rent.
+    # Not stored - computed by db.households(): the rent of each home being
+    # rented here (its lease's rent, shared by its co-tenants), 0 if vacant.
     rent: float
+    deposits_held: float = 0
     notes: str = ""
     county: str = ""
     hoa_name: str = ""
@@ -51,8 +53,9 @@ class PropertyCreate(BaseModel):
 class Tenant(BaseModel):
     tenant_id: str
     name: str
-    email: str
-    phone: str
+    # Contact details can be added after the tenant; signing needs the email.
+    email: str = ""
+    phone: str = ""
     property_id: str
     rent: float = 0
     lease_start: str
@@ -66,8 +69,8 @@ class Tenant(BaseModel):
 
 class TenantCreate(BaseModel):
     name: str
-    email: str
-    phone: str
+    email: str = ""
+    phone: str = ""
     property_id: str
     rent: float = 0
     lease_start: str
@@ -107,7 +110,9 @@ class Lease(BaseModel):
     generated_date: str
     signed_doc_link: str = ""
     status: LeaseStatus = "draft"
+    # The home's rent and deposit, shared by every co-tenant on the lease.
     rent: float = 0
+    security_deposit: float = 0
     lease_start: str = ""
     lease_end: str = ""
     notes: str = ""
@@ -150,6 +155,8 @@ class LeaseGenerateRequest(BaseModel):
     lease_start: str
     lease_end: str
     notes: Optional[str] = None
+    # Defaults to the deposit recorded with the tenants.
+    security_deposit: Optional[float] = None
 
 
 class InsuranceRecord(BaseModel):
@@ -178,27 +185,22 @@ class DocumentAnalysisResult(BaseModel):
     summary: str
 
 
-class DocumentAnalysisResponse(DocumentAnalysisResult):
-    matched_lease_id: Optional[str] = None
-    storage_uri: str
-    filename: str
+class Document(BaseModel):
+    """A filed document (see app/services/document_filing.py)."""
 
-
-class DocumentApplyRequest(BaseModel):
-    confirmed: bool
+    document_id: str
     document_type: DocumentType
-    storage_uri: str
-    matched_property_id: Optional[str] = None
-    matched_lease_id: Optional[str] = None
-    provider: str = ""
-    policy_number: str = ""
-    coverage_amount: float = 0
-    effective_date: str = ""
-    expiration_date: str = ""
-
-
-class DocumentApplyResponse(BaseModel):
-    status: Literal["applied", "cancelled"]
-    message: str
-    insurance_record: Optional[InsuranceRecord] = None
-    lease: Optional[Lease] = None
+    # A property_id, or "unassigned" when it was filed without one.
+    property_id: str
+    lease_id: Optional[str] = None
+    tenant_ids: list[str] = []
+    file_name: str
+    original_filename: str = ""
+    content_type: str = ""
+    size: int = 0
+    summary: str = ""
+    source: str = ""
+    details: dict = {}
+    insurance_id: Optional[str] = None
+    uploaded_at: str = ""
+    filed_at: str = ""

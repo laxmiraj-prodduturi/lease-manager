@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 
 from app.dependencies import get_current_owner_id
 from app.models import Lease, LeaseGenerateRequest
-from app.services import db, lease_workflow, storage
+from app.services import db, document_filing, lease_workflow
 from app.services.lease_workflow import (
     LeaseDataMissing,
     LeaseNotFound,
@@ -60,6 +60,7 @@ async def generate_lease(payload: LeaseGenerateRequest, owner_id: str = Depends(
             payload.lease_start,
             payload.lease_end,
             payload.notes or "",
+            payload.security_deposit,
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -146,10 +147,31 @@ async def upload_signed_lease(
     if lease is None:
         raise HTTPException(status_code=404, detail="Lease not found")
 
-    content = await file.read()
-    uri = await storage.upload_signed_lease(
-        owner_id, lease["property_id"], lease["tenant_ids"][0], file.filename, content
-    )
-    await db.update_lease_signed(owner_id, lease_id, uri)
+    content = await file.read(document_filing.MAX_UPLOAD_BYTES + 1)
+    try:
+        filed = await document_filing.store_and_file(
+            owner_id,
+            property_id=lease["property_id"],
+            document_type="signed_lease",
+            content=content,
+            original_filename=file.filename or "signed-lease.pdf",
+            source="upload",
+            lease_id=lease_id,
+            tenant_ids=lease.get("tenant_ids") or [],
+        )
+    except document_filing.UploadRejected as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    await db.update_lease_signed(owner_id, lease_id, filed["storage_uri"])
 
     return await db.get_lease(owner_id, lease_id)
+
+
+@router.delete("/{lease_id}")
+async def delete_lease(lease_id: str, owner_id: str = Depends(get_current_owner_id)):
+    """Deletes a lease record. A lease already out for signature is not
+    voided in SignWell - void it there too if the invites should stop.
+    """
+    try:
+        return await db.delete_lease(owner_id, lease_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))

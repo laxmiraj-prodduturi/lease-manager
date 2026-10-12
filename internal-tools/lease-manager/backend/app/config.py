@@ -14,6 +14,10 @@ class Settings(BaseSettings):
 
     cors_origin: str = "http://127.0.0.1:5180"
 
+    # In production the API also serves the built frontend (frontend/dist),
+    # so both share one origin. Empty in development, where Vite serves it.
+    frontend_dist: str = ""
+
     openai_api_key: str = ""
 
     # LiteLLM model ids for the chat assistant (app/agents). The supervisor
@@ -31,6 +35,16 @@ class Settings(BaseSettings):
 
     cookie_secure: bool = False
 
+    # "production" turns the startup checks in app/startup_checks.py strict:
+    # secure cookies, a real CORS origin, and invite-only signup.
+    app_env: str = "development"
+    # Comma-separated emails allowed to create an account. Empty means open
+    # signup in development and closed signup in production.
+    signup_allowlist: str = ""
+    # Behind a load balancer/proxy, the client's IP is in X-Forwarded-For;
+    # only trust it when there is such a proxy, or anyone can spoof it.
+    trust_proxy_headers: bool = False
+
     # SignWell e-signature. Without a key the send-for-signature flow is
     # simply unavailable (the API refuses with a clear message) rather than
     # half-working. test_mode defaults ON: SignWell test documents are free
@@ -45,8 +59,29 @@ class Settings(BaseSettings):
     # by the one-time backend/scripts/backfill_property_addresses.py.
     google_places_api_key: str = ""
 
+    # Reminders (app/services/reminders.py) count days on this calendar, so
+    # "30 days before" means the owner's days, not UTC's.
+    reminder_timezone: str = "America/Los_Angeles"
+
+    # Email via AWS SES, for reminders sent from the chat. Without a verified
+    # sender address, sending is unavailable (the tool says so) and reminders
+    # still work in the app and the chat.
+    ses_sender_email: str = ""
+    ses_region: str = ""
+
     class Config:
         env_file = ".env"
 
 
 settings = Settings()
+
+
+def is_production() -> bool:
+    return settings.app_env.strip().lower() == "production"
+
+
+def signup_allowed(email: str) -> bool:
+    allow = {e.strip().lower() for e in settings.signup_allowlist.split(",") if e.strip()}
+    if allow:
+        return email.strip().lower() in allow
+    return not is_production()

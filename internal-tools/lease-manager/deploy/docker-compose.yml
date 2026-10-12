@@ -1,0 +1,55 @@
+# Production on one server: Caddy (HTTPS) -> app -> MongoDB.
+#
+#   cd deploy && docker compose up -d --build
+#
+# Settings come from deploy/.env (see .env.prod.example). Only Caddy is
+# reachable from outside; the app and MongoDB sit on the internal network.
+name: lease-manager
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+
+  app:
+    build:
+      context: ..
+      args:
+        VITE_GOOGLE_PLACES_API_KEY: ${VITE_GOOGLE_PLACES_API_KEY:-}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      MONGO_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/?authSource=admin
+      CORS_ORIGIN: https://${DOMAIN}
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on: [mongo]
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    # Capped cache so MongoDB leaves room for the app on a 2 GB server.
+    command: ["--wiredTigerCacheSizeGB", "0.5"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    volumes:
+      - mongo_data:/data/db
+    mem_limit: 800m
+
+volumes:
+  caddy_data:
+  caddy_config:
+  mongo_data:

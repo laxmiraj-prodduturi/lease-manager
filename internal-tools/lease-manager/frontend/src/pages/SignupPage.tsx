@@ -22,8 +22,8 @@ export default function SignupPage({ onSignedUp, onSwitchToLogin }: Props) {
       const owner = await api.signup(email, password, name);
       onSignedUp(owner);
     } catch (err) {
-      const message = (err as Error).message;
-      setError(message.includes("409") ? "An account with this email already exists." : "Could not create account.");
+      // The server's message says why (taken email, invitation only, weak password).
+      setError((err as Error).message || "Could not create account.");
     } finally {
       setSubmitting(false);
     }

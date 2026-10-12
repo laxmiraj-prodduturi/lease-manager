@@ -10,8 +10,10 @@ from app.services import db
 AGENT = "tenants"
 
 # A sanity check, not RFC 5322: catches the dropped "@" or missing domain a
-# chat transcription produces, without pulling in email-validator.
-Email = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+# chat transcription produces, without pulling in email-validator. Blank is
+# allowed - contact details can be added later (only signing needs an email).
+Email = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+Phone = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^$|^.{7,}$")]
 
 
 class ListTenantsArgs(BaseModel):
@@ -20,8 +22,8 @@ class ListTenantsArgs(BaseModel):
 
 class AddTenantArgs(BaseModel):
     name: str = Field(min_length=1, description="Tenant's full name.")
-    email: Email = Field(description="Tenant's email address.")
-    phone: str = Field(min_length=7, description="Tenant's phone number.")
+    email: Email = Field(default="", description="Tenant's email address, if known. Can be added later.")
+    phone: Phone = Field(default="", description="Tenant's phone number, if known. Can be added later.")
     property_id: str = Field(description="The property_id (from list_properties) they're renting.")
     rent: float = Field(ge=0, description="Their current agreed monthly rent in dollars.")
     lease_start: date = Field(description="Lease start date (YYYY-MM-DD).")
@@ -44,7 +46,7 @@ class UpdateTenantArgs(BaseModel):
     tenant_id: str = Field(description="The tenant_id (from list_tenants) to update.")
     name: Optional[str] = Field(default=None, min_length=1)
     email: Optional[Email] = None
-    phone: Optional[str] = None
+    phone: Optional[Phone] = None
     rent: Optional[float] = Field(default=None, ge=0, description="Monthly rent in dollars.")
     lease_start: Optional[date] = None
     lease_end: Optional[date] = None
@@ -57,7 +59,7 @@ class UpdateTenantArgs(BaseModel):
         return self.model_dump(mode="json", exclude={"tenant_id"}, exclude_none=True)
 
 
-@tool(agent=AGENT, args=ListTenantsArgs, shared_with=("leases", "signing"))
+@tool(agent=AGENT, args=ListTenantsArgs, shared_with=("leases", "signing", "documents", "reminders"))
 async def list_tenants(ctx: ToolCtx, args: ListTenantsArgs) -> list[dict]:
     """Lists tenants with their tenant_id, property_id, contact details,
     current agreed rent and lease dates - optionally for one property.
@@ -73,8 +75,8 @@ async def _property_label(ctx: ToolCtx, property_id: str) -> str:
 async def _add_tenant_card(ctx: ToolCtx, args: AddTenantArgs) -> tuple[str, dict]:
     card = {
         "Name": args.name,
-        "Email": args.email,
-        "Phone": args.phone,
+        "Email": args.email or "Not given yet - add later",
+        "Phone": args.phone or "Not given yet - add later",
         "Property": await _property_label(ctx, args.property_id),
         "Rent": f"${args.rent:,.2f}/month",
         "Lease": f"{args.lease_start.isoformat()} → {args.lease_end.isoformat()}",

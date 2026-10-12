@@ -30,6 +30,8 @@ C. Comply with applicable state and local building, health, and safety codes rel
 The foregoing terms and conditions are hereby agreed to, and the undersigned acknowledge receipt of a copy of this document.
 Tenant (Signature) @@SIGTAG:tenant1_sig:61@@ Date @@SIGTAG:tenant1_date:21@@
 Tenant (Signature) @@SIGTAG:tenant2_sig:61@@ Date @@SIGTAG:tenant2_date:21@@
+@@IF:tenant3_name@@Tenant (Signature) @@SIGTAG:tenant3_sig:61@@ Date @@SIGTAG:tenant3_date:21@@
+@@IF:tenant4_name@@Tenant (Signature) @@SIGTAG:tenant4_sig:61@@ Date @@SIGTAG:tenant4_date:21@@
 Housing Provider (Signature) @@SIGTAG:hp1_sig:61@@ Date @@SIGTAG:hp1_date:21@@
 Housing Provider (Signature) @@SIGTAG:hp2_sig:61@@ Date @@SIGTAG:hp2_date:21@@
 

@@ -58,7 +58,9 @@ async def init_indexes() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def create_run(owner_id: str, session_id: str, message: str, kind: str = "user") -> dict:
+async def create_run(
+    owner_id: str, session_id: str, message: str, kind: str = "user", files: list[dict] | None = None
+) -> dict:
     now = _now()
     doc = {
         "run_id": f"run-{uuid.uuid4().hex[:12]}",
@@ -69,6 +71,9 @@ async def create_run(owner_id: str, session_id: str, message: str, kind: str = "
         # the owner typed - the transcript shows it differently.
         "kind": kind,
         "message": message,
+        # Files the owner attached to this message: [{document_id, filename,
+        # size, content_type}], shown as chips and handed to the model.
+        "files": files or [],
         "status": "queued",
         "event_seq": 0,
         "tool_calls": 0,
@@ -279,3 +284,16 @@ async def finish_pending_action(owner_id: str, action_id: str, status: str, resu
     await _db().pending_actions.update_one(
         {"owner_id": owner_id, "action_id": action_id}, {"$set": {"status": status, "result": result}}
     )
+
+
+async def cancel_session_actions(owner_id: str, session_id: str) -> int:
+    """Retires every action still awaiting approval in one conversation.
+    Used when the owner starts a new chat: the old one's cards are no longer
+    on screen, so leaving them pending would strand them until they expire.
+    Nothing is run and no continuation is started - the conversation is over.
+    """
+    result = await _db().pending_actions.update_many(
+        {"owner_id": owner_id, "session_id": session_id, "status": "pending"},
+        {"$set": {"status": "cancelled", "resolved_at": _now()}},
+    )
+    return result.modified_count

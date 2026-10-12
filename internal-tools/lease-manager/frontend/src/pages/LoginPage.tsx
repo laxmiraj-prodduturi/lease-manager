@@ -5,9 +5,10 @@ import AuthShell from "../components/AuthShell";
 interface Props {
   onLoggedIn: (owner: OwnerProfile) => void;
   onSwitchToSignup: () => void;
+  onForgotPassword: () => void;
 }
 
-export default function LoginPage({ onLoggedIn, onSwitchToSignup }: Props) {
+export default function LoginPage({ onLoggedIn, onSwitchToSignup, onForgotPassword }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +59,11 @@ export default function LoginPage({ onLoggedIn, onSwitchToSignup }: Props) {
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+      <p className="auth-switch">
+        <button type="button" className="link-button" onClick={onForgotPassword}>
+          Forgot password?
+        </button>
+      </p>
       <p className="auth-switch">
         Don't have an account?{" "}
         <button type="button" className="link-button" onClick={onSwitchToSignup}>

@@ -226,7 +226,19 @@ Printed name of Tenant: {{tenant2_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address _____________________________________ City _____________________ State _______ Zip _____________________
 Telephone _____________________ Text _____________________ E-mail _____________________________________
-☐ IF MORE THAN TWO SIGNERS, USE Additional Signature Addendum.
+@@IF:tenant3_name@@
+@@IF:tenant3_name@@(Signature) By @@SIGTAG:tenant3_sig:65@@ Date: @@SIGTAG:tenant3_date:21@@
+@@IF:tenant3_name@@Printed name of Tenant: {{tenant3_name}}
+@@IF:tenant3_name@@☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+@@IF:tenant3_name@@Address _____________________________________ City _____________________ State _______ Zip _____________________
+@@IF:tenant3_name@@Telephone _____________________ Text _____________________ E-mail _____________________________________
+@@IF:tenant4_name@@
+@@IF:tenant4_name@@(Signature) By @@SIGTAG:tenant4_sig:65@@ Date: @@SIGTAG:tenant4_date:21@@
+@@IF:tenant4_name@@Printed name of Tenant: {{tenant4_name}}
+@@IF:tenant4_name@@☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
+@@IF:tenant4_name@@Address _____________________________________ City _____________________ State _______ Zip _____________________
+@@IF:tenant4_name@@Telephone _____________________ Text _____________________ E-mail _____________________________________
+[[CB:tenant_signature_addendum:yes]] IF MORE THAN FOUR TENANTS, USE Additional Signature Addendum.
 
 ☐ GUARANTEE: In consideration of the execution of this Agreement, the undersigned ("Guarantor") guarantees unconditionally to Housing Provider the prompt payment of Rent or other sums due under this Agreement, consents to any changes agreed to by Housing Provider and Tenant, and waives any right to require Housing Provider to proceed against Tenant before enforcing this Guarantee.
 Guarantor (Print Name) _____________________________________________________________
@@ -252,6 +264,6 @@ Printed name of Housing Provider: {{hp2_name}}
 ☐ Printed Name of Legally Authorized Signer: _____________________________________________________________ Title, if applicable, _____________________
 Address _____________________________________ City _____________________ State _______ Zip _____________________
 Telephone _____________________ Text _____________________ E-mail _____________________________________
-☐ IF MORE THAN TWO SIGNERS, USE Additional Signature Addendum.
+[[CB:hp_signature_addendum:yes]] IF MORE THAN TWO SIGNERS, USE Additional Signature Addendum.
 
 
