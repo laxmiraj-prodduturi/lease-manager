@@ -56,9 +56,9 @@ B. Housing Provider and Tenant agree that, given the facts existing at the time 
 [[CB:no_separate_electric:yes]] C. Electric Meter: The Premises does not have a separate electrical meter.
 
 @@SEC@@10. CONDITION OF PREMISES: Tenant has examined the Premises and all furniture, furnishings, appliances, landscaping and fixtures, including smoke alarm(s) and carbon monoxide detector(s). (Check all that apply:)
-☐ A. Tenant's acknowledgment of the condition of these items is contained in an attached statement of condition.
-☐ B. (i) Housing Provider will Deliver a statement of condition ☐ within 3 days after execution of this Agreement ☐ prior to the Commencement Date ☐ within 3 days after the Commencement Date. (ii) Tenant shall complete and return it within 3 (or _______) days after Delivery.
-☐ C. Tenant will provide Housing Provider a list of damaged or inoperable items within 3 (or _______) days after Commencement Date.
+[[CB:condition_statement:attached]] A. Tenant's acknowledgment of the condition of these items is contained in an attached statement of condition.
+[[CB:condition_statement:deliver]] B. (i) Housing Provider will Deliver a statement of condition [[CB:condition_statement_timing:after_execution]] within 3 days after execution of this Agreement [[CB:condition_statement_timing:before_commencement]] prior to the Commencement Date [[CB:condition_statement_timing:after_commencement]] within 3 days after the Commencement Date. (ii) Tenant shall complete and return it within 3 (or _______) days after Delivery.
+[[CB:condition_statement:tenant_list]] C. Tenant will provide Housing Provider a list of damaged or inoperable items within 3 (or _______) days after Commencement Date.
 ☐ D. Other: _____________________________________________________________.
 
 @@SEC@@11. STOVE AND REFRIGERATOR:
