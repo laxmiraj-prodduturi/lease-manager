@@ -33,7 +33,7 @@ export default function SignupPage({ onSignedUp, onSwitchToLogin }: Props) {
     <AuthShell>
       <div className="page-header">
         <h1>Create your account</h1>
-        <p>Set up your own Lease Manager portfolio.</p>
+        <p>Set up your own PropZenIQ portfolio.</p>
       </div>
       {error && <p className="error">{error}</p>}
       <form onSubmit={handleSubmit}>

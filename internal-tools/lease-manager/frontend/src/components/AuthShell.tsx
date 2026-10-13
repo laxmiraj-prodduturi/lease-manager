@@ -13,10 +13,10 @@ export default function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="auth-screen">
       <aside className="auth-brand">
-        <span className="brand">
-          <span className="brand-mark">LM</span>
-          <span className="brand-text">Lease Manager</span>
-        </span>
+        <a className="brand auth-home-link" href="/">
+          <span className="brand-mark">PZ</span>
+          <span className="brand-text">PropZenIQ</span>
+        </a>
         <div className="auth-brand-copy">
           <h2>Run your rentals without the paperwork pile.</h2>
           <ul>
