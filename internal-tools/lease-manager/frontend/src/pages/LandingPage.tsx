@@ -1,73 +1,20 @@
 import { ReactNode } from "react";
-import {
-  ArrowRightIcon,
-  BellIcon,
-  BuildingIcon,
-  CheckIcon,
-  ClockIcon,
-  FileIcon,
-  SendIcon,
-  ShieldIcon,
-  SparkleIcon,
-} from "../components/icons";
+import { ArrowRightIcon, BellIcon, CheckIcon, FileIcon, PaperclipIcon, ShieldIcon, SparkleIcon } from "../components/icons";
 
 // Sign-up is invite-only, so the main call to action asks for access by
 // email rather than opening a sign-up form most visitors can't complete.
 const ACCESS_EMAIL = "hello@propzeniq.com";
 const ACCESS_HREF = `mailto:${ACCESS_EMAIL}?subject=${encodeURIComponent("PropZenIQ early access")}`;
 
+// Every example on this page uses these three made-up homes, so the
+// screens agree with each other the way a real account would.
+const MAPLE = "1820 Maple Court";
+const HARBOR = "77 Harbor View Dr";
+const OLIVE = "5310 Olive Lane";
+
 interface Props {
   onLogIn: () => void;
 }
-
-const FEATURES: { icon: ReactNode; title: string; body: string }[] = [
-  {
-    icon: <BuildingIcon size={20} />,
-    title: "Your whole portfolio, one screen",
-    body: "Every property, tenant, lease and balance together, with what needs attention at the top.",
-  },
-  {
-    icon: <FileIcon size={20} />,
-    title: "California lease packages",
-    body: "A complete residential lease with the disclosures California expects, drafted from your standing terms.",
-  },
-  {
-    icon: <SendIcon size={20} />,
-    title: "Sent for e-signature",
-    body: "Every tenant and co-owner gets their own invite, and you can see who has signed and who hasn't.",
-  },
-  {
-    icon: <SparkleIcon size={20} />,
-    title: "An assistant that does the work",
-    body: "Ask in plain English: add a property, draft a lease, file a receipt. It checks with you before acting.",
-  },
-  {
-    icon: <BellIcon size={20} />,
-    title: "Reminders before things slip",
-    body: "Lease ends, renewals and insurance dates surface weeks ahead, with an email to you or your tenants.",
-  },
-  {
-    icon: <ClockIcon size={20} />,
-    title: "Documents and a full history",
-    body: "Upload anything and it's filed to the right property. Every change is recorded in an activity log.",
-  },
-];
-
-const STEPS = [
-  { title: "Add your homes", body: "Enter an address and your tenants. Rent, deposits and dates come along." },
-  { title: "Review the lease", body: "Your standing terms fill it in. Change anything for this tenant before it goes out." },
-  { title: "Send and relax", body: "Everyone signs online. The signed copy is filed and the reminders start." },
-];
-
-const PACKAGE = [
-  "Residential lease agreement",
-  "Rent cap and just cause addendum",
-  "Mold and ventilation addendum",
-  "Bed bug and flood hazard disclosures",
-  "Positive rent reporting offer",
-  "Fair housing advisory",
-  "CDPH mold booklet, attached",
-];
 
 export default function LandingPage({ onLogIn }: Props) {
   return (
@@ -78,9 +25,10 @@ export default function LandingPage({ onLogIn }: Props) {
           <span className="brand-text">PropZenIQ</span>
         </a>
         <nav className="landing-links" aria-label="Page sections">
-          <a href="#features">Features</a>
-          <a href="#how">How it works</a>
-          <a href="#leases">Leases</a>
+          <a href="#documents">Documents</a>
+          <a href="#insurance">Insurance</a>
+          <a href="#reminders">Reminders</a>
+          <a href="#faq">FAQ</a>
         </nav>
         <div className="landing-nav-actions">
           <button type="button" className="landing-login" onClick={onLogIn}>
@@ -95,15 +43,11 @@ export default function LandingPage({ onLogIn }: Props) {
       <main>
         <section className="landing-hero">
           <div className="landing-hero-copy">
-            <span className="landing-eyebrow">
-              <SparkleIcon size={14} /> Built for California landlords
-            </span>
-            <h1>
-              Your rentals, <span className="landing-gradient-text">calmly handled.</span>
-            </h1>
+            <p className="landing-eyebrow">For California landlords with a handful of homes</p>
+            <h1>Run your rentals from one place, not five folders.</h1>
             <p className="landing-lede">
-              PropZenIQ keeps every property, tenant and lease in one place, drafts complete California lease
-              packages, and reminds you before anything slips.
+              Leases, insurance policies, receipts, deposits, renewal dates. PropZenIQ keeps the paperwork side of being
+              a landlord in one place, and tells you what needs doing this week.
             </p>
             <div className="landing-hero-actions">
               <a className="landing-cta" href={ACCESS_HREF}>
@@ -113,83 +57,191 @@ export default function LandingPage({ onLogIn }: Props) {
                 Log in
               </button>
             </div>
-            <p className="landing-note">Invite-only while in early access.</p>
+            <p className="landing-note">Invite-only for now. We add a few landlords at a time.</p>
           </div>
-
-          <HeroPreview />
+          <ThisWeek />
         </section>
 
-        <section className="landing-strip" aria-label="Highlights">
-          <div>
-            <strong>25-page</strong>
-            <span>lease package, disclosures included</span>
-          </div>
-          <div>
-            <strong>Every signer</strong>
-            <span>invited and tracked separately</span>
-          </div>
-          <div>
-            <strong>Weeks ahead</strong>
-            <span>reminders for renewals and dates</span>
-          </div>
-        </section>
-
-        <section id="features" className="landing-section">
-          <div className="landing-section-head">
-            <h2>Everything a small landlord juggles, in one calm place</h2>
-            <p>No spreadsheets, no folders of PDFs, no remembering which tenant's lease ends when.</p>
-          </div>
-          <div className="landing-features">
-            {FEATURES.map((f) => (
-              <article key={f.title} className="landing-feature">
-                <span className="landing-feature-icon">{f.icon}</span>
-                <h3>{f.title}</h3>
-                <p>{f.body}</p>
-              </article>
+        <section className="landing-tracks" aria-label="What it keeps track of">
+          <span className="landing-tracks-label">Keeps track of</span>
+          <ul>
+            {[
+              "Properties",
+              "Tenants and co-tenants",
+              "Rent and deposits held",
+              "Leases and signatures",
+              "Insurance policies",
+              "Receipts, inspections, notices",
+              "Reminders",
+              "Every change, with a date",
+            ].map((item) => (
+              <li key={item}>{item}</li>
             ))}
-          </div>
+          </ul>
         </section>
 
-        <section id="how" className="landing-section">
+        <Feature
+          id="documents"
+          kicker="Documents"
+          title="Drop in a PDF or a phone photo. It gets read, named and filed."
+          visual={<DocumentsMock />}
+        >
+          <p>
+            PropZenIQ reads what you upload and works out what it is: an insurance policy, a signed lease, a receipt,
+            an inspection report, a notice. It matches it to the right home and tenant, then shows you before anything
+            is filed.
+          </p>
+          <ul className="landing-points">
+            <li>Scanned pages and photos from your phone work too.</li>
+            <li>Upload the same file twice and it tells you it already has it.</li>
+            <li>Every home has its own documents, one tap from the property.</li>
+          </ul>
+        </Feature>
+
+        <Feature
+          id="insurance"
+          kicker="Insurance"
+          title="Know which homes are covered, and until when."
+          visual={<InsuranceMock />}
+          flip
+        >
+          <p>
+            Upload the policy's declarations page and the carrier, policy number, coverage and dates are pulled out for
+            you. When a renewal arrives, file it the same way and the old reminder goes away.
+          </p>
+          <ul className="landing-points">
+            <li>Reminders 60, 30 and 7 days before a policy lapses.</li>
+            <li>A flag if a home with tenants in it has no policy on file at all.</li>
+          </ul>
+        </Feature>
+
+        <Feature
+          id="money"
+          kicker="Tenants and money"
+          title="Tenants, rent and deposits, without the spreadsheet."
+          visual={<HomeMock />}
+        >
+          <p>
+            Each home shows who lives there, the rent, and the deposit you're holding. Three roommates on one lease
+            share one rent and one deposit, so the totals are never counted three times.
+          </p>
+          <ul className="landing-points">
+            <li>Move-in money is tracked as it comes in, until the balance is zero.</li>
+            <li>Deposits held, per home, for the day someone moves out.</li>
+            <li>Email a tenant from the app, after you've read the draft.</li>
+          </ul>
+        </Feature>
+
+        <section id="reminders" className="landing-section">
           <div className="landing-section-head">
-            <h2>From new tenant to signed lease in three steps</h2>
-          </div>
-          <ol className="landing-steps">
-            {STEPS.map((s, i) => (
-              <li key={s.title}>
-                <span className="landing-step-num">{i + 1}</span>
-                <h3>{s.title}</h3>
-                <p>{s.body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section id="leases" className="landing-section landing-split">
-          <div>
-            <h2>A lease package that's complete before you send it</h2>
+            <p className="landing-kicker">Reminders</p>
+            <h2>It notices the dates, so you don't have to.</h2>
             <p>
-              Each lease comes with the addenda and disclosures that go with it, filled in with your names, dates and
-              amounts. If something is missing, PropZenIQ tells you before a tenant ever sees it.
+              You don't set most of these up. They come from the leases, policies and payments already in your account,
+              and they clear themselves when the thing gets done.
             </p>
-            <ul className="landing-checklist">
-              {PACKAGE.map((item) => (
-                <li key={item}>
-                  <span className="landing-check">
-                    <CheckIcon size={13} />
-                  </span>
-                  {item}
-                </li>
-              ))}
-            </ul>
           </div>
-          <AssistantPreview />
+          <div className="landing-table" role="table" aria-label="Reminders PropZenIQ sends">
+            {[
+              ["A lease is ending", "90, 60 and 30 days before"],
+              ["Insurance is expiring", "60, 30 and 7 days before"],
+              ["A home has tenants but no insurance on file", "Right away"],
+              ["A lease is still waiting on signatures", "After 7 days"],
+              ["A draft lease was never finished", "After 14 days"],
+              ["Move-in money is still owed", "7 days before move-in"],
+              ["A tenant has no email address", "Before it blocks a lease from being sent"],
+              ["Anything else", "On whatever date you choose"],
+            ].map(([what, when]) => (
+              <div key={what} className="landing-row" role="row">
+                <span role="cell">{what}</span>
+                <span role="cell">{when}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <Feature
+          id="leases"
+          kicker="Leases"
+          title="A California lease package, complete before it goes out."
+          visual={<AssistantMock />}
+          flip
+        >
+          <p>
+            Set your standard terms once: late fees, payment methods, who waters the yard. Each new lease starts from
+            them, with the addenda and disclosures California expects attached and filled in. If a required detail is
+            missing, you hear about it before a tenant does.
+          </p>
+          <ul className="landing-points">
+            <li>Rent cap, mold, bed bug and flood disclosures, plus the state's mold booklet.</li>
+            <li>Every tenant and co-owner signs online with their own invite.</li>
+            <li>Or ask the assistant to draft it, the way you'd ask a property manager.</li>
+          </ul>
+        </Feature>
+
+        <section className="landing-section landing-honest">
+          <div>
+            <p className="landing-kicker">Being straight with you</p>
+            <h2>What it doesn't do (yet)</h2>
+          </div>
+          <dl>
+            <div>
+              <dt>Collect rent</dt>
+              <dd>You record what you received. The money itself still moves however it does today.</dd>
+            </div>
+            <div>
+              <dt>Tenant logins or maintenance requests</dt>
+              <dd>Tenants get emails and signing links, not an account of their own.</dd>
+            </div>
+            <div>
+              <dt>Leases outside California</dt>
+              <dd>Documents, insurance and reminders work anywhere. The lease package is California-only.</dd>
+            </div>
+            <div>
+              <dt>Bookkeeping and taxes</dt>
+              <dd>Keep your receipts here, but your accountant still does the numbers.</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="landing-section landing-story">
+          <p className="landing-kicker">Why we built it</p>
+          <p className="landing-story-text">
+            PropZenIQ started as a tool for our own rentals in California. Past a couple of homes, the details scatter:
+            policies in one inbox, leases in another, deposits in a spreadsheet, renewal dates in someone's head. We
+            wanted one place that keeps all of it and says what's due. It's in early access now, and we're adding
+            landlords a few at a time.
+          </p>
+        </section>
+
+        <section id="faq" className="landing-section landing-faq">
+          <h2>Questions</h2>
+          <Faq q="Is it only for California?">
+            The lease package is. It's written around California law and disclosures. Everything else, from documents
+            and insurance to tenants and reminders, works for a home anywhere.
+          </Faq>
+          <Faq q="Where are my documents kept?">
+            In private cloud storage on AWS, tied to your account. Nobody else using PropZenIQ can see your homes,
+            tenants or files.
+          </Faq>
+          <Faq q="My spouse and I own the house together. Can we both sign?">
+            Yes. Each owner gets their own signing invite, and the lease isn't complete until everyone has signed.
+          </Faq>
+          <Faq q="Do my tenants need an account?">
+            No. They get an email with a link to sign, and that's it.
+          </Faq>
+          <Faq q="Is the lease legal advice?">
+            No. PropZenIQ is software, not a law firm. It fills in a lease from your terms; have an attorney look over
+            those terms once.
+          </Faq>
+          <Faq q="How do I get in?">
+            Email <a href={ACCESS_HREF}>{ACCESS_EMAIL}</a> with a line about your homes, and we'll set you up.
+          </Faq>
         </section>
 
         <section className="landing-final">
-          <ShieldIcon size={28} />
-          <h2>Ready to run your rentals with less effort?</h2>
-          <p>PropZenIQ is invite-only for now. Tell us a little about your properties and we'll get you set up.</p>
+          <h2>Want to try it with your own homes?</h2>
+          <p>Send us a line about how many homes you have and where they are.</p>
           <a className="landing-cta landing-cta-light" href={ACCESS_HREF}>
             Request early access <ArrowRightIcon />
           </a>
@@ -201,13 +253,9 @@ export default function LandingPage({ onLogIn }: Props) {
           <span className="brand-mark">PZ</span>
           <span className="brand-text">PropZenIQ</span>
         </span>
-        <p>
-          PropZenIQ is software, not a law firm, and doesn't give legal advice. Have an attorney review your lease
-          terms.
-        </p>
+        <p>PropZenIQ is software, not a law firm, and doesn't give legal advice.</p>
         <p className="landing-footer-meta">
-          © {new Date().getFullYear()} PropZenIQ ·{" "}
-          <a href={ACCESS_HREF}>{ACCESS_EMAIL}</a> ·{" "}
+          © {new Date().getFullYear()} PropZenIQ · <a href={ACCESS_HREF}>{ACCESS_EMAIL}</a> ·{" "}
           <button type="button" className="link-button" onClick={onLogIn}>
             Log in
           </button>
@@ -217,79 +265,239 @@ export default function LandingPage({ onLogIn }: Props) {
   );
 }
 
-// A drawn-in-HTML glimpse of the dashboard: real UI shapes, made-up homes.
-function HeroPreview() {
-  const homes = [
-    { street: "1820 Maple Court", city: "Sacramento", rent: "$2,450", status: "Signed", tone: "ok" },
-    { street: "77 Harbor View Dr", city: "Fremont", rent: "$3,900", status: "Out for signature", tone: "wait" },
-    { street: "5310 Olive Lane", city: "Fresno", rent: "$2,100", status: "Renews in 30 days", tone: "warn" },
+function Feature({
+  id,
+  kicker,
+  title,
+  visual,
+  flip = false,
+  children,
+}: {
+  id: string;
+  kicker: string;
+  title: string;
+  visual: ReactNode;
+  flip?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={`landing-section landing-feature-row${flip ? " landing-flip" : ""}`}>
+      <div className="landing-feature-copy">
+        <p className="landing-kicker">{kicker}</p>
+        <h2>{title}</h2>
+        {children}
+      </div>
+      <div className="landing-feature-visual" aria-hidden>
+        {visual}
+      </div>
+    </section>
+  );
+}
+
+function Faq({ q, children }: { q: string; children: ReactNode }) {
+  return (
+    <details className="landing-faq-item">
+      <summary>{q}</summary>
+      <p>{children}</p>
+    </details>
+  );
+}
+
+// --- Drawn screens: the app's real shapes, with made-up homes ------------
+
+function ThisWeek() {
+  const items: { tone: string; title: string; detail: string }[] = [
+    { tone: "warn", title: `Insurance for ${MAPLE} expires in 30 days`, detail: "Coastline Mutual · DP-48812 · renews Nov 14" },
+    { tone: "info", title: `Lease at ${OLIVE} ends in 60 days`, detail: "3 tenants · $2,100/mo · ends Dec 31" },
+    { tone: "wait", title: `${HARBOR} is still waiting on 1 signature`, detail: "Sent 8 days ago · 2 of 3 signed" },
   ];
   return (
-    <div className="landing-preview" aria-hidden>
-      <div className="landing-window">
-        <div className="landing-window-bar">
-          <span />
-          <span />
-          <span />
-          <em>propzeniq.com</em>
-        </div>
-        <div className="landing-window-body">
-          <div className="landing-stats">
-            <div>
-              <small>Monthly rent</small>
-              <b>$8,450</b>
-            </div>
-            <div>
-              <small>Occupied</small>
-              <b>3 of 3</b>
-            </div>
-            <div>
-              <small>Open reminders</small>
-              <b>2</b>
-            </div>
-          </div>
-          {homes.map((h) => (
-            <div key={h.street} className="landing-home">
-              <span className="landing-home-icon">
-                <BuildingIcon size={16} />
-              </span>
-              <span className="landing-home-text">
-                <b>{h.street}</b>
-                <small>
-                  {h.city} · {h.rent}/mo
-                </small>
-              </span>
-              <span className={`landing-pill landing-pill-${h.tone}`}>{h.status}</span>
-            </div>
-          ))}
-        </div>
+    <div className="landing-panel landing-week" aria-hidden>
+      <div className="landing-panel-head">
+        <BellIcon size={16} />
+        <span>This week</span>
+        <em>3 open</em>
       </div>
-      <div className="landing-float">
-        <span className="landing-float-icon">
-          <BellIcon size={15} />
+      {items.map((item) => (
+        <div key={item.title} className="landing-week-item">
+          <span className={`landing-dot landing-dot-${item.tone}`} />
+          <span>
+            <b>{item.title}</b>
+            <small>{item.detail}</small>
+          </span>
+        </div>
+      ))}
+      <div className="landing-toast">
+        <span className="landing-toast-icon">
+          <CheckIcon size={13} />
         </span>
         <span>
-          <b>Lease ends Dec 31</b>
-          <small>5310 Olive Lane · send a renewal?</small>
+          Filed a <b>receipt</b> to {MAPLE}
+          <small>Water heater replacement · $640</small>
         </span>
       </div>
     </div>
   );
 }
 
-function AssistantPreview() {
+function DocumentsMock() {
+  const docs = [
+    ["Signed lease", OLIVE, "Oct 28"],
+    ["Insurance policy", HARBOR, "Sep 3"],
+    ["Inspection", MAPLE, "Aug 19"],
+  ];
   return (
-    <div className="landing-chat" aria-hidden>
-      <div className="landing-chat-head">
-        <SparkleIcon size={15} /> Assistant
+    <div className="landing-stack">
+      <div className="landing-panel landing-approve">
+        <div className="landing-file">
+          <PaperclipIcon size={15} />
+          <span>IMG_4402.jpg</span>
+          <small>Photo · 2 MB</small>
+        </div>
+        <p className="landing-approve-title">This looks like a receipt.</p>
+        <dl className="landing-fields">
+          <div>
+            <dt>Home</dt>
+            <dd>{MAPLE}</dd>
+          </div>
+          <div>
+            <dt>Type</dt>
+            <dd>Receipt</dd>
+          </div>
+          <div>
+            <dt>Summary</dt>
+            <dd>Water heater replacement by Valley Plumbing, $640.00</dd>
+          </div>
+        </dl>
+        <div className="landing-approve-actions">
+          <span className="landing-btn">File it</span>
+          <span className="landing-btn landing-btn-ghost">Change</span>
+        </div>
       </div>
-      <p className="landing-bubble landing-bubble-me">Draft a 12-month lease for the new tenants at Olive Lane, starting Jan 1.</p>
+      <div className="landing-panel landing-doclist">
+        {docs.map(([type, home, when]) => (
+          <div key={type} className="landing-doc">
+            <FileIcon size={15} />
+            <span>
+              <b>{type}</b>
+              <small>{home}</small>
+            </span>
+            <em>{when}</em>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InsuranceMock() {
+  const policies = [
+    { home: MAPLE, carrier: "Coastline Mutual · DP-48812", cover: "$450,000", left: 30, label: "Renews Nov 14", tone: "warn" },
+    { home: HARBOR, carrier: "Bayside Insurance · LP-20931", cover: "$620,000", left: 290, label: "Renews Jul 2", tone: "ok" },
+  ];
+  return (
+    <div className="landing-panel landing-policies">
+      <div className="landing-panel-head">
+        <ShieldIcon size={16} />
+        <span>Insurance</span>
+      </div>
+      {policies.map((p) => (
+        <div key={p.home} className="landing-policy">
+          <div className="landing-policy-top">
+            <b>{p.home}</b>
+            <span className={`landing-tag landing-tag-${p.tone}`}>{p.label}</span>
+          </div>
+          <small>
+            {p.carrier} · {p.cover} dwelling
+          </small>
+          <span className="landing-meter">
+            <span className={`landing-meter-fill landing-meter-${p.tone}`} style={{ width: `${Math.min(100, (p.left / 365) * 100)}%` }} />
+          </span>
+        </div>
+      ))}
+      <div className="landing-policy landing-policy-missing">
+        <div className="landing-policy-top">
+          <b>{OLIVE}</b>
+          <span className="landing-tag landing-tag-bad">No policy on file</span>
+        </div>
+        <small>3 tenants live here. Attach the landlord policy to start tracking it.</small>
+      </div>
+    </div>
+  );
+}
+
+function HomeMock() {
+  return (
+    <div className="landing-panel landing-home">
+      <div className="landing-home-head">
+        <span>
+          <b>{OLIVE}</b>
+          <small>Fresno, CA</small>
+        </span>
+        <span className="landing-tag landing-tag-ok">Occupied</span>
+      </div>
+      <div className="landing-people">
+        {["Maria Lopez", "Dev Patel", "Sam Chen"].map((name, i) => (
+          <span key={name} className="landing-person">
+            <span className={`landing-avatar landing-avatar-${i}`}>
+              {name
+                .split(" ")
+                .map((w) => w[0])
+                .join("")}
+            </span>
+            {name}
+          </span>
+        ))}
+      </div>
+      <div className="landing-numbers">
+        <div>
+          <small>Rent</small>
+          <b>$2,100</b>
+        </div>
+        <div>
+          <small>Deposit held</small>
+          <b>$2,100</b>
+        </div>
+        <div>
+          <small>Lease</small>
+          <b>Jan 1 – Dec 31</b>
+        </div>
+      </div>
+      <div className="landing-movein">
+        <div className="landing-movein-top">
+          <span>Move-in money</span>
+          <b>$3,150 of $4,200 received</b>
+        </div>
+        <span className="landing-meter">
+          <span className="landing-meter-fill landing-meter-info" style={{ width: "75%" }} />
+        </span>
+        <small>$1,050 still due before Jan 1</small>
+      </div>
+    </div>
+  );
+}
+
+function AssistantMock() {
+  return (
+    <div className="landing-panel landing-chat">
+      <div className="landing-panel-head">
+        <SparkleIcon size={15} />
+        <span>Assistant</span>
+      </div>
+      <div className="landing-bubble landing-bubble-me">
+        <span className="landing-attach">
+          <PaperclipIcon size={13} /> Maple_policy_2026.pdf
+        </span>
+        Here's the renewal for Maple Court.
+      </div>
       <p className="landing-bubble">
-        Done. The lease is $2,100 a month with a $2,100 deposit, using your standard terms. One thing to check: the
-        tenants haven't given a phone number yet. Want me to open the review?
+        That's a Coastline Mutual landlord policy, DP-48812, with $450,000 dwelling coverage through Nov 14, 2027. File
+        it under {MAPLE}? That will clear the expiring reminder.
       </p>
-      <p className="landing-bubble landing-bubble-me">Yes, and remind me if it isn't signed by Friday.</p>
-      <p className="landing-bubble">Opening the review. Reminder set for Friday.</p>
+      <p className="landing-bubble landing-bubble-me">Yes. Then draft a renewal lease for Olive Lane at $2,175.</p>
+      <p className="landing-bubble">
+        Filed. The Olive Lane draft is ready to review: Jan 1 to Dec 31, $2,175 a month, same three tenants.
+      </p>
     </div>
   );
 }
