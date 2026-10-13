@@ -32,7 +32,7 @@ export default function LoginPage({ onLoggedIn, onSwitchToSignup, onForgotPasswo
     <AuthShell>
       <div className="page-header">
         <h1>Log in</h1>
-        <p>Welcome back to Lease Manager.</p>
+        <p>Welcome back to PropZenIQ.</p>
       </div>
       {error && <p className="error">{error}</p>}
       <form onSubmit={handleSubmit}>

@@ -13,6 +13,7 @@ import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import LandingPage from "./pages/LandingPage";
 import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
 import { BellIcon, ClockIcon, FileIcon, HomeIcon, LogoutIcon, SettingsIcon } from "./components/icons";
 import { avatarTint } from "./components/ui";
@@ -27,7 +28,21 @@ type Page =
   | { name: "activity" }
   | { name: "reminders" }
   | { name: "add-property" };
-type AuthScreen = "login" | "signup" | "forgot-password";
+type AuthScreen = "landing" | "login" | "signup" | "forgot-password";
+
+// Logged-out screens have their own paths (/, /login, /signup,
+// /forgot-password), so they can be linked to and the back button works.
+const AUTH_PATHS: Record<AuthScreen, string> = {
+  landing: "/",
+  login: "/login",
+  signup: "/signup",
+  "forgot-password": "/forgot-password",
+};
+
+function screenFromPath(): AuthScreen {
+  const match = (Object.keys(AUTH_PATHS) as AuthScreen[]).find((s) => AUTH_PATHS[s] === window.location.pathname);
+  return match ?? "landing";
+}
 
 // A password reset email links to /?reset=<token>. Read it once, then drop
 // it from the address bar so the one-time link doesn't linger in history.
@@ -44,7 +59,7 @@ function takeResetToken(): string | null {
 
 export default function App() {
   const [owner, setOwner] = useState<OwnerProfile | null | "loading">("loading");
-  const [authScreen, setAuthScreen] = useState<AuthScreen>("login");
+  const [authScreen, setAuthScreenState] = useState<AuthScreen>(screenFromPath);
   const [resetToken, setResetToken] = useState<string | null>(takeResetToken);
   const [page, setPage] = useState<Page>({ name: "properties" });
   const [propertiesKey, setPropertiesKey] = useState(0);
@@ -81,6 +96,25 @@ export default function App() {
     api.me().then(setOwner).catch(() => setOwner(null));
   }, []);
 
+  useEffect(() => {
+    const onPop = () => setAuthScreenState(screenFromPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // Once logged in, the address goes back to / (the app has no paths of its own).
+  useEffect(() => {
+    if (owner && owner !== "loading" && window.location.pathname !== "/") {
+      window.history.replaceState(null, "", "/");
+    }
+  }, [owner]);
+
+  function setAuthScreen(screen: AuthScreen) {
+    if (window.location.pathname !== AUTH_PATHS[screen]) window.history.pushState(null, "", AUTH_PATHS[screen]);
+    setAuthScreenState(screen);
+    window.scrollTo(0, 0);
+  }
+
   const openReview = (leaseId: string) => setPage({ name: "lease-review", leaseId });
   const requestChat = (text: string) => setChatPrompt({ text, nonce: Date.now() });
   const openProperty = (propertyId: string) => setPage({ name: "property", propertyId });
@@ -89,6 +123,7 @@ export default function App() {
   async function handleLogout() {
     await api.logout();
     setOwner(null);
+    setAuthScreen("login");
     setPage({ name: "properties" });
   }
 
@@ -100,7 +135,7 @@ export default function App() {
   if (owner === "loading") {
     return (
       <div className="boot-screen">
-        <span className="brand-mark brand-mark-pulse">LM</span>
+        <span className="brand-mark brand-mark-pulse">PZ</span>
       </div>
     );
   }
@@ -130,6 +165,9 @@ export default function App() {
     }
     if (authScreen === "forgot-password") {
       return <ForgotPasswordPage onBackToLogin={() => setAuthScreen("login")} />;
+    }
+    if (authScreen === "landing") {
+      return <LandingPage onLogIn={() => setAuthScreen("login")} />;
     }
     return (
       <LoginPage
@@ -167,9 +205,9 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <span className="brand">
-          <span className="brand-mark">LM</span>
+          <span className="brand-mark">PZ</span>
           <span className="brand-text">
-            Lease Manager
+            PropZenIQ
             <span className="brand-tagline">Portfolio dashboard</span>
           </span>
         </span>
