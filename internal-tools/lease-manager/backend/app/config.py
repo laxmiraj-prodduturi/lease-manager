@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     ses_sender_email: str = ""
     ses_region: str = ""
 
+    # Where "Request early access" submissions from the home page are
+    # emailed. Empty means they're only saved (access_requests in Mongo).
+    access_request_notify_email: str = ""
+
     class Config:
         env_file = ".env"
 

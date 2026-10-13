@@ -14,6 +14,7 @@ import SignupPage from "./pages/SignupPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import LandingPage from "./pages/LandingPage";
+import RequestAccessPage from "./pages/RequestAccessPage";
 import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
 import { BellIcon, ClockIcon, FileIcon, HomeIcon, LogoutIcon, SettingsIcon } from "./components/icons";
 import { avatarTint } from "./components/ui";
@@ -28,15 +29,17 @@ type Page =
   | { name: "activity" }
   | { name: "reminders" }
   | { name: "add-property" };
-type AuthScreen = "landing" | "login" | "signup" | "forgot-password";
+type AuthScreen = "landing" | "login" | "signup" | "forgot-password" | "request-access";
 
 // Logged-out screens have their own paths (/, /login, /signup,
-// /forgot-password), so they can be linked to and the back button works.
+// /forgot-password, /request-access), so they can be linked to and the
+// back button works.
 const AUTH_PATHS: Record<AuthScreen, string> = {
   landing: "/",
   login: "/login",
   signup: "/signup",
   "forgot-password": "/forgot-password",
+  "request-access": "/request-access",
 };
 
 function screenFromPath(): AuthScreen {
@@ -166,8 +169,11 @@ export default function App() {
     if (authScreen === "forgot-password") {
       return <ForgotPasswordPage onBackToLogin={() => setAuthScreen("login")} />;
     }
+    if (authScreen === "request-access") {
+      return <RequestAccessPage onBackHome={() => setAuthScreen("landing")} onLogIn={() => setAuthScreen("login")} />;
+    }
     if (authScreen === "landing") {
-      return <LandingPage onLogIn={() => setAuthScreen("login")} />;
+      return <LandingPage onLogIn={() => setAuthScreen("login")} onRequestAccess={() => setAuthScreen("request-access")} />;
     }
     return (
       <LoginPage

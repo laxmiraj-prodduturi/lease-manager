@@ -1,6 +1,6 @@
 """Sending email through AWS SES - for reminders the owner asks the chat
 assistant to send (to themselves or to tenants), each one approved first,
-and for the app's own account emails (password reset links).
+and for the app's own emails (password reset links, early-access requests).
 
 Uses the same AWS credentials as S3 (boto3's chain). Needs a verified
 sender (SES_SENDER_EMAIL); while the SES account is in the sandbox, every
@@ -67,19 +67,22 @@ async def send(
     return {"message_id": response.get("MessageId"), "to": [r["email"] for r in to]}
 
 
-async def send_account_email(to: str, subject: str, body: str) -> None:
-    """Sends one of the app's own emails (a password reset link). Not
-    audited: the body holds a secret link that must not sit in the log.
+async def send_account_email(to: str, subject: str, body: str, *, reply_to: str | None = None) -> None:
+    """Sends one of the app's own emails (a password reset link, an
+    early-access request), from "PropZenIQ". Not audited: a reset body
+    holds a secret link that must not sit in the log, and these belong to
+    no owner's account.
     """
     if not is_configured():
         raise EmailUnavailable("Email isn't set up yet: SES_SENDER_EMAIL is empty.")
-    await _deliver(
-        {
-            "Source": settings.ses_sender_email,
-            "Destination": {"ToAddresses": [to]},
-            "Message": {"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}},
-        }
-    )
+    request = {
+        "Source": f'"PropZenIQ" <{settings.ses_sender_email}>',
+        "Destination": {"ToAddresses": [to]},
+        "Message": {"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}},
+    }
+    if reply_to:
+        request["ReplyToAddresses"] = [reply_to]
+    await _deliver(request)
 
 
 async def _deliver(request: dict) -> dict:
