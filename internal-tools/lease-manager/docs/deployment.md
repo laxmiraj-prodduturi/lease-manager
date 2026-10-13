@@ -20,7 +20,7 @@ Browser ──HTTPS──▶ Lightsail server "lease-manager-prod" (2 GB, Ubuntu
 
 | | |
 |---|---|
-| Address | https://100-59-178-174.sslip.io (sslip.io maps the name to the IP; swap for a real domain later) |
+| Address | https://propzeniq.com (`DOMAIN` in `deploy/.env`; www redirects to it). DNS is on Cloudflare: `A @` and `A www` to the static IP, DNS only (grey cloud) so Caddy can get its certificate |
 | Static IP | `lease-manager-prod-ip` = 100.59.178.174 |
 | SSH | `ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174` - port 22 open only to the IP it was set up from; widen in Lightsail > Networking if yours changes |
 | Code on the server | `~/lease-manager` (a copy of this folder) |
@@ -47,7 +47,7 @@ ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174 \
   'cd ~/lease-manager/deploy && docker compose up -d --build && docker image prune -f'
 ```
 
-Check: `curl https://100-59-178-174.sslip.io/api/health`. Logs:
+Check: `curl https://propzeniq.com/api/health`. Logs:
 `docker compose logs -f app` on the server.
 
 ## First-time server setup (already done)
