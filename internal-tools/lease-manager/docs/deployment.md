@@ -38,17 +38,24 @@ access key lives in `deploy/.env` (mode 600); rotate it from IAM now and then.
 
 ## Deploy an update
 
-From this folder on your laptop, after committing:
+From your laptop, on an up-to-date `main` (after the PR is merged):
 
 ```sh
-git archive --format=tar HEAD:internal-tools/lease-manager \
-  | ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174 'tar -x -C ~/lease-manager'
-ssh -i ~/.ssh/laxmi-personal ubuntu@100.59.178.174 \
-  'cd ~/lease-manager/deploy && docker compose up -d --build && docker image prune -f'
+./deploy/deploy.sh               # checks, runs the tests, deploys, waits for health
+./deploy/deploy.sh --check       # the checks and tests only, without deploying
+./deploy/deploy.sh --skip-tests  # deploy without running the tests first
 ```
 
+It refuses to run off `main`, with uncommitted changes, or out of sync with
+GitHub, so only merged code ships. It restarts Caddy when the Caddyfile
+changed (the file is mounted on its own, so a replaced one isn't picked up
+otherwise), and writes the deployed commit to `~/lease-manager/DEPLOYED_COMMIT`
+on the server.
+
 Check: `curl https://propzeniq.com/api/health`. Logs:
-`docker compose logs -f app` on the server.
+`docker compose logs -f app` on the server. Server settings are in
+`~/lease-manager/deploy/.env` there; after editing it, run
+`docker compose up -d` in that folder.
 
 ## First-time server setup (already done)
 
