@@ -10,8 +10,8 @@ from fastapi.responses import FileResponse
 from app.agents import runtime, store as agent_store
 from app import startup_checks
 from app.config import settings
-from app.routers import agent, audit as audit_router, auth, reminders as reminders_router, documents, leases, properties, settings as settings_router, tenants
-from app.services import audit, db, password_reset, reminders
+from app.routers import access_requests as access_requests_router, agent, audit as audit_router, auth, reminders as reminders_router, documents, leases, properties, settings as settings_router, tenants
+from app.services import access_requests, audit, db, password_reset, reminders
 
 
 @asynccontextmanager
@@ -21,6 +21,7 @@ async def lifespan(app: FastAPI):
     await audit.init_indexes()
     await reminders.init_indexes()
     await password_reset.init_indexes()
+    await access_requests.init_indexes()
     await agent_store.init_indexes()
     sweeper = asyncio.create_task(runtime.sweep_forever())
     yield
@@ -39,6 +40,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(access_requests_router.router)
 app.include_router(properties.router)
 app.include_router(tenants.router)
 app.include_router(leases.router)

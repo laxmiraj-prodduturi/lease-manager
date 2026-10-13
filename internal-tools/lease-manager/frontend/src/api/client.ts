@@ -296,6 +296,16 @@ export const api = {
   login: (email: string, password: string) =>
     request<OwnerProfile>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
 
+  requestAccess: (form: {
+    name: string;
+    email: string;
+    homes: string;
+    location: string;
+    phone: string;
+    note: string;
+    website: string;
+  }) => request<{ status: string }>("/access-requests", { method: "POST", body: JSON.stringify(form) }),
+
   forgotPassword: (email: string) =>
     request<{ status: string }>("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
 

@@ -1,10 +1,8 @@
 import { ReactNode } from "react";
 import { ArrowRightIcon, BellIcon, CheckIcon, FileIcon, PaperclipIcon, ShieldIcon, SparkleIcon } from "../components/icons";
 
-// Sign-up is invite-only, so the main call to action asks for access by
-// email rather than opening a sign-up form most visitors can't complete.
-const ACCESS_EMAIL = "hello@propzeniq.com";
-const ACCESS_HREF = `mailto:${ACCESS_EMAIL}?subject=${encodeURIComponent("PropZenIQ early access")}`;
+// Sign-up is invite-only, so the calls to action open the request-access
+// form (RequestAccessPage) rather than a sign-up most visitors can't finish.
 
 // Every example on this page uses these three made-up homes, so the
 // screens agree with each other the way a real account would.
@@ -14,9 +12,10 @@ const OLIVE = "5310 Olive Lane";
 
 interface Props {
   onLogIn: () => void;
+  onRequestAccess: () => void;
 }
 
-export default function LandingPage({ onLogIn }: Props) {
+export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
   return (
     <div className="landing">
       <header className="landing-nav">
@@ -34,9 +33,9 @@ export default function LandingPage({ onLogIn }: Props) {
           <button type="button" className="landing-login" onClick={onLogIn}>
             Log in
           </button>
-          <a className="landing-cta landing-cta-sm" href={ACCESS_HREF}>
+          <button type="button" className="landing-cta landing-cta-sm" onClick={onRequestAccess}>
             Request access
-          </a>
+          </button>
         </div>
       </header>
 
@@ -50,9 +49,9 @@ export default function LandingPage({ onLogIn }: Props) {
               a landlord in one place, and tells you what needs doing this week.
             </p>
             <div className="landing-hero-actions">
-              <a className="landing-cta" href={ACCESS_HREF}>
+              <button type="button" className="landing-cta" onClick={onRequestAccess}>
                 Request early access <ArrowRightIcon />
-              </a>
+              </button>
               <button type="button" className="landing-secondary" onClick={onLogIn}>
                 Log in
               </button>
@@ -235,16 +234,20 @@ export default function LandingPage({ onLogIn }: Props) {
             those terms once.
           </Faq>
           <Faq q="How do I get in?">
-            Email <a href={ACCESS_HREF}>{ACCESS_EMAIL}</a> with a line about your homes, and we'll set you up.
+            Fill in the{" "}
+            <button type="button" className="link-button landing-inline-link" onClick={onRequestAccess}>
+              early access form
+            </button>{" "}
+            with a few details about your homes, and we'll set you up.
           </Faq>
         </section>
 
         <section className="landing-final">
           <h2>Want to try it with your own homes?</h2>
           <p>Send us a line about how many homes you have and where they are.</p>
-          <a className="landing-cta landing-cta-light" href={ACCESS_HREF}>
+          <button type="button" className="landing-cta landing-cta-light" onClick={onRequestAccess}>
             Request early access <ArrowRightIcon />
-          </a>
+          </button>
         </section>
       </main>
 
@@ -255,7 +258,11 @@ export default function LandingPage({ onLogIn }: Props) {
         </span>
         <p>PropZenIQ is software, not a law firm, and doesn't give legal advice.</p>
         <p className="landing-footer-meta">
-          © {new Date().getFullYear()} PropZenIQ · <a href={ACCESS_HREF}>{ACCESS_EMAIL}</a> ·{" "}
+          © {new Date().getFullYear()} PropZenIQ ·{" "}
+          <button type="button" className="link-button" onClick={onRequestAccess}>
+            Request access
+          </button>{" "}
+          ·{" "}
           <button type="button" className="link-button" onClick={onLogIn}>
             Log in
           </button>
