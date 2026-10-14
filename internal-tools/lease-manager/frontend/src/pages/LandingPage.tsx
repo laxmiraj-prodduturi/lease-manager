@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { ArrowRightIcon, BellIcon, CheckIcon, FileIcon, HomeIcon, PaperclipIcon, ShieldIcon, SparkleIcon } from "../components/icons";
 import "./LandingPage.css";
 
@@ -26,8 +26,8 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
           <span className="brand-text">PropZenIQ</span>
         </a>
         <nav className="landing-links" aria-label="Page sections">
+          <a href="#ai-assistant">Your AI assistant</a>
           <a href="#documents">Documents</a>
-          <a href="#insurance">Insurance</a>
           <a href="#reminders">Reminders</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -44,19 +44,20 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
       <main id="main-content" tabIndex={-1}>
         <section className="landing-hero">
           <div className="landing-hero-copy">
-            <p className="landing-eyebrow"><span /> A little more zen for your rentals</p>
-            <h1>A few homes.<br />A lot less <em>on your mind.</em></h1>
+            <p className="landing-eyebrow"><span /> Agentic AI for hands-on landlords</p>
+            <h1>Your rentals.<br />Your AI <em>right hand.</em></h1>
             <p className="landing-lede">
-              Your homes, paperwork, and next steps. Finally together.
-              A calmer way to manage the details of being a California landlord.
+              Tell PropZenIQ what needs doing. Your AI assistant reads the paperwork, connects the
+              details across your homes, and works through the next steps. Filings, lease drafts, and outgoing
+              messages wait for your approval.
             </p>
             <div className="landing-hero-actions">
               <button type="button" className="landing-cta" onClick={onRequestAccess}>
                 Request early access <ArrowRightIcon />
               </button>
-              <a className="landing-secondary" href="#documents">Take a look inside <span aria-hidden>↘</span></a>
+              <a className="landing-secondary" href="#ai-assistant">See it in action <span aria-hidden>↘</span></a>
             </div>
-            <p className="landing-note">Built for a handful of homes. Open by invitation.</p>
+            <p className="landing-note">Built for a handful of homes. California lease workflows. Invite-only.</p>
           </div>
           <PortfolioPreview />
         </section>
@@ -76,22 +77,53 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
           </ul>
         </section>
 
+        <section id="ai-assistant" className="landing-section landing-agent">
+          <div className="landing-agent-intro">
+            <p className="landing-kicker">From a request to a result</p>
+            <h2>Delegate the steps.<br />Keep the decisions.</h2>
+            <p>
+              “File this policy.” “Draft their lease.” “Send a reminder.” PropZenIQ works with the
+              properties, tenants, and documents already in your account to turn those requests into
+              concrete actions. When a detail is missing, it asks. When an action needs your approval,
+              it shows you what will happen.
+            </p>
+          </div>
+          <AgentWorkflow />
+          <div className="landing-agent-principles">
+            <article>
+              <span className="landing-agent-number">01 / Your portfolio, in context</span>
+              <h3>Start with what it already knows.</h3>
+              <p>Your homes, tenants, rent, and lease dates give the assistant a starting point for each task.</p>
+            </article>
+            <article>
+              <span className="landing-agent-number">02 / Connected steps</span>
+              <h3>Keep a request moving.</h3>
+              <p>Ask it to add a tenant and draft their lease. It works through the steps in order, continuing after each approval.</p>
+            </article>
+            <article>
+              <span className="landing-agent-number">03 / Visible control</span>
+              <h3>Know what you’re approving.</h3>
+              <p>Review proposed changes and outgoing messages on approval cards. Completed changes are recorded in your activity history.</p>
+            </article>
+          </div>
+        </section>
+
         <div className="landing-intro">
-          <p className="landing-kicker">Less admin. More breathing room.</p>
-          <h2>The details, handled.<br />The big picture, clear.</h2>
-          <p>From the first signed lease to the next renewal, everything has a home.</p>
+          <p className="landing-kicker">One workspace for the work behind every home</p>
+          <h2>Every detail gives your<br />assistant more to work with.</h2>
+          <p>Documents, tenants, leases, and reminders stay connected to the homes they belong to.</p>
         </div>
 
         <Feature
           id="documents"
           kicker="01 / Documents"
-          title="Less filing. More finding."
+          title="Hand over the paperwork. Review the filing."
           visual={<DocumentsMock />}
         >
           <p>
-            PropZenIQ reads what you upload and works out what it is: an insurance policy, a signed lease, a receipt,
-            an inspection report, a notice. It matches it to the right home and tenant, then shows you before anything
-            is filed.
+            Attach a PDF or phone photo and ask your assistant to file it. It reads the document, identifies
+            its type, and proposes where it belongs. Review the home, document type, and extracted details
+            before approving the filing.
           </p>
           <ul className="landing-points">
             <li>Scanned pages and photos from your phone work too.</li>
@@ -140,7 +172,8 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
             <h2>It notices the dates, so you don't have to.</h2>
             <p>
               You don't set most of these up. They come from the leases, policies and payments already in your account,
-              and they clear themselves when the thing gets done.
+              and they clear themselves when the thing gets done. Ask your assistant “What needs my attention?”
+              to review what's coming up, then ask it to help with the next step.
             </p>
           </div>
           <div className="landing-table" role="table" aria-label="Reminders PropZenIQ sends">
@@ -177,7 +210,7 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
           <ul className="landing-points">
             <li>Rent cap, mold, bed bug and flood disclosures, plus the state's mold booklet.</li>
             <li>Every tenant and co-owner signs online with their own invite.</li>
-            <li>Or ask the assistant to draft it, the way you'd ask a property manager.</li>
+            <li>Ask your assistant to draft a lease, check what's missing, and send signing invites after your approval.</li>
           </ul>
         </Feature>
 
@@ -211,13 +244,31 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
           <p className="landing-story-text">
             PropZenIQ started as a tool for our own rentals in California. Past a couple of homes, the details scatter:
             policies in one inbox, leases in another, deposits in a spreadsheet, renewal dates in someone's head. We
-            wanted one place that keeps all of it and says what's due. It's in early access now, and we're adding
-            landlords a few at a time.
+            wanted one place to keep the details, and an assistant we could ask to work with them. AI that helps
+            with the admin while we make the decisions. It's in early access now, and we're adding landlords
+            a few at a time.
           </p>
         </section>
 
         <section id="faq" className="landing-section landing-faq">
           <h2>Questions</h2>
+          <Faq q="What does “agentic AI” mean here?">
+            It means the assistant can work through a task using your records and the app's tools. For example,
+            it can find the tenants at a property, prepare a lease creation action, and create the draft once
+            you approve. For a request with several steps, it continues after approval and asks for missing
+            information along the way.
+          </Faq>
+          <Faq q="What can the assistant do without my approval?">
+            It can look up your records, analyze an attachment, check lease readiness, and refresh signing status.
+            It can also create, snooze, or dismiss reminders when you ask.
+            Filing documents, changing tenant records, creating lease drafts, and sending emails or signing
+            invites require approval cards. You review those actions before they run.
+          </Faq>
+          <Faq q="Does it run my properties on autopilot?">
+            The assistant works on requests you give it. Automatic reminders surface upcoming dates; you decide
+            what to do next. Review AI-extracted details and drafts for accuracy. Rent collection, maintenance
+            coordination, and legal decisions remain outside the assistant's role.
+          </Faq>
           <Faq q="Is it only for California?">
             The lease package is. It's written around California law and disclosures. Everything else, from documents
             and insurance to tenants and reminders, works for a home anywhere.
@@ -246,9 +297,9 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
         </section>
 
         <section className="landing-final">
-          <p className="landing-final-eyebrow">A smaller to-do list starts here</p>
-          <h2>Make room for a little more zen.</h2>
-          <p>Send us a line about how many homes you have and where they are.</p>
+          <p className="landing-final-eyebrow">Your homes. Your decisions. Your AI right hand.</p>
+          <h2>Give your next to-do somewhere to go.</h2>
+          <p>Bring your rentals. Put your assistant to work on the paperwork.</p>
           <button type="button" className="landing-cta landing-cta-light" onClick={onRequestAccess}>
             Request early access <ArrowRightIcon />
           </button>
@@ -311,6 +362,80 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
       <summary>{q}</summary>
       <p>{children}</p>
     </details>
+  );
+}
+
+const AGENT_EXAMPLES = [
+  {
+    label: "File a policy",
+    request: "Here's the insurance renewal for Maple Court. File it under that home.",
+    attachment: "Maple_policy_2026.pdf",
+    steps: ["Read the policy and extract its details", "Match Maple Court to your property records", "Prepare the filing for your approval"],
+    action: "File insurance renewal",
+    fields: [["Property", MAPLE], ["Carrier", "Coastline Mutual"], ["Policy", "DP-48812"], ["Coverage ends", "Nov 14, 2027"]],
+    result: "Files the policy under Maple Court and updates its insurance record. Reminder checks use the new coverage dates.",
+  },
+  {
+    label: "Draft a lease",
+    request: "Draft a lease for Olive Lane's current tenants, Jan 1–Dec 31, 2027, at $2,175 a month.",
+    attachment: null,
+    steps: ["Find Olive Lane and its three current tenants", "Combine your requested terms with your lease settings", "Prepare one lease creation action for all three tenants"],
+    action: "Create lease draft",
+    fields: [["Property", OLIVE], ["Tenants", "Maria Lopez, Dev Patel, Sam Chen"], ["Monthly rent", "$2,175"], ["Term", "Jan 1 – Dec 31, 2027"]],
+    result: "Creates the draft for you to review and download. Sending it for signature requires a separate approval.",
+  },
+  {
+    label: "Email a reminder",
+    request: "Remind Maria at Olive Lane about the $1,050 move-in balance due January 1.",
+    attachment: null,
+    steps: ["Find Maria's tenant record and email address", "Draft a reminder using the details you provided", "Show you the recipient, subject, and full message"],
+    action: "Send reminder email",
+    fields: [["To", "Maria Lopez · maria@example.com"], ["Subject", "Move-in balance for Olive Lane"]],
+    message: "Hi Maria, a reminder that the remaining $1,050 move-in balance for 5310 Olive Lane is due January 1. Thank you.",
+    result: "Sends the email you reviewed and records the action in your activity history.",
+  },
+];
+
+function AgentWorkflow() {
+  const [selected, setSelected] = useState(0);
+  const example = AGENT_EXAMPLES[selected];
+  return (
+    <div className="landing-agent-demo">
+      <div className="landing-agent-demo-head">
+        <span><SparkleIcon size={17} /> A request becomes a workflow</span>
+        <small>Illustrative examples · sample data</small>
+      </div>
+      <div className="landing-agent-scenarios" role="group" aria-label="Choose an assistant workflow example">
+        {AGENT_EXAMPLES.map((item, index) => (
+          <button key={item.label} type="button" aria-pressed={selected === index}
+            aria-controls="agent-example" onClick={() => setSelected(index)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div id="agent-example" className="landing-agent-example" aria-live="polite" aria-atomic="true">
+        <div className="landing-agent-request">
+          <span className="landing-agent-caption">You ask</span>
+          {example.attachment && <span className="landing-agent-attachment"><PaperclipIcon size={13} />{example.attachment}</span>}
+          <p>“{example.request}”</p>
+        </div>
+        <div className="landing-agent-work">
+          <span className="landing-agent-caption">Your assistant works through it</span>
+          <ol>{example.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        </div>
+        <div className="landing-agent-approval">
+          <span className="landing-agent-approval-label"><ShieldIcon size={14} /> Your approval comes next</span>
+          <h3>{example.action}</h3>
+          <dl>{example.fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          {example.message && <p className="landing-agent-email">{example.message}</p>}
+          <p className="landing-agent-approval-note">In the app, you can approve or reject this action.</p>
+        </div>
+        <div className="landing-agent-result">
+          <CheckIcon size={16} />
+          <p><strong>After you approve</strong>{example.result}</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -521,12 +646,13 @@ function AssistantMock() {
         Here's the renewal for Maple Court.
       </div>
       <p className="landing-bubble">
-        That's a Coastline Mutual landlord policy, DP-48812, with $450,000 dwelling coverage through Nov 14, 2027. File
-        it under {MAPLE}? That will clear the expiring reminder.
+        I found the policy details and matched it to {MAPLE}. Review the filing on the approval card.
       </p>
-      <p className="landing-bubble landing-bubble-me">Yes. Then draft a renewal lease for Olive Lane at $2,175.</p>
+      <p className="landing-chat-approval-event"><CheckIcon size={13} /> You approved the policy filing.</p>
+      <p className="landing-bubble landing-bubble-me">Draft a lease for Olive Lane, Jan 1–Dec 31, 2027, at $2,175.</p>
       <p className="landing-bubble">
-        Filed. The Olive Lane draft is ready to review: Jan 1 to Dec 31, $2,175 a month, same three tenants.
+        I found all three tenants. Review the proposed terms on the approval card; once you approve,
+        I’ll create the draft.
       </p>
     </div>
   );
