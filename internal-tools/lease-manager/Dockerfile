@@ -10,6 +10,10 @@ COPY frontend/ ./
 # with it), so it's public - restrict it to the app's address in Google Cloud.
 ARG VITE_GOOGLE_PLACES_API_KEY=""
 ENV VITE_GOOGLE_PLACES_API_KEY=$VITE_GOOGLE_PLACES_API_KEY
+# Google Analytics 4 for the public pages (frontend/src/lib/analytics.ts).
+# Empty means no analytics at all.
+ARG VITE_GA_MEASUREMENT_ID=""
+ENV VITE_GA_MEASUREMENT_ID=$VITE_GA_MEASUREMENT_ID
 RUN npm run build
 
 FROM python:3.12-slim

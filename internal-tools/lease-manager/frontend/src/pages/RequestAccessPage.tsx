@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { api } from "../api/client";
 import AuthShell from "../components/AuthShell";
+import { trackPublicEvent } from "../lib/analytics";
 
 const HOME_COUNTS = ["1", "2-4", "5-10", "11+"] as const;
 
@@ -33,6 +34,8 @@ export default function RequestAccessPage({ onBackHome, onLogIn }: Props) {
     try {
       await api.requestAccess({ name, email, homes, location, phone, note, website });
       setSent(true);
+      // Counted as a lead, with the size bucket only: no name or email.
+      trackPublicEvent("generate_lead", { homes });
     } catch (err) {
       setError((err as Error).message || "That didn't go through. Please try again.");
     } finally {
