@@ -19,6 +19,7 @@ import ChatWidget, { ChatPrompt } from "./components/ChatWidget";
 import { BellIcon, ClockIcon, FileIcon, HomeIcon, LogoutIcon, SettingsIcon } from "./components/icons";
 import { avatarTint } from "./components/ui";
 import { initials } from "./lib/leaseRows";
+import { pauseAnalytics, trackPublicPage } from "./lib/analytics";
 
 type Page =
   | { name: "properties" }
@@ -40,6 +41,15 @@ const AUTH_PATHS: Record<AuthScreen, string> = {
   signup: "/signup",
   "forgot-password": "/forgot-password",
   "request-access": "/request-access",
+};
+
+// Page titles as analytics reports them.
+const AUTH_TITLES: Record<AuthScreen, string> = {
+  landing: "Home",
+  login: "Log in",
+  signup: "Sign up",
+  "forgot-password": "Forgot password",
+  "request-access": "Request early access",
 };
 
 function screenFromPath(): AuthScreen {
@@ -104,6 +114,14 @@ export default function App() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+
+  // Analytics covers the logged-out pages only; inside the app it's off.
+  // A reset link is skipped too: it's one person's private page.
+  useEffect(() => {
+    if (owner === "loading") return;
+    if (owner || resetToken) pauseAnalytics();
+    else trackPublicPage(AUTH_PATHS[authScreen], AUTH_TITLES[authScreen]);
+  }, [owner, authScreen, resetToken]);
 
   // Once logged in, the address goes back to / (the app has no paths of its own).
   useEffect(() => {
