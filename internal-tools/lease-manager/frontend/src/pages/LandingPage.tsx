@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
-import { ArrowRightIcon, BellIcon, CheckIcon, FileIcon, PaperclipIcon, ShieldIcon, SparkleIcon } from "../components/icons";
+import { ArrowRightIcon, BellIcon, CheckIcon, FileIcon, HomeIcon, PaperclipIcon, ShieldIcon, SparkleIcon } from "../components/icons";
+import "./LandingPage.css";
 
 // Sign-up is invite-only, so the calls to action open the request-access
 // form (RequestAccessPage) rather than a sign-up most visitors can't finish.
@@ -18,6 +19,7 @@ interface Props {
 export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
   return (
     <div className="landing">
+      <a className="landing-skip" href="#main-content">Skip to content</a>
       <header className="landing-nav">
         <a className="brand landing-brand" href="/">
           <span className="brand-mark">PZ</span>
@@ -39,50 +41,51 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="landing-hero">
           <div className="landing-hero-copy">
-            <p className="landing-eyebrow">For California landlords with a handful of homes</p>
-            <h1>Run your rentals from one place, not five folders.</h1>
+            <p className="landing-eyebrow"><span /> A little more zen for your rentals</p>
+            <h1>A few homes.<br />A lot less <em>on your mind.</em></h1>
             <p className="landing-lede">
-              Leases, insurance policies, receipts, deposits, renewal dates. PropZenIQ keeps the paperwork side of being
-              a landlord in one place, and tells you what needs doing this week.
+              Your homes, paperwork, and next steps. Finally together.
+              A calmer way to manage the details of being a California landlord.
             </p>
             <div className="landing-hero-actions">
               <button type="button" className="landing-cta" onClick={onRequestAccess}>
                 Request early access <ArrowRightIcon />
               </button>
-              <button type="button" className="landing-secondary" onClick={onLogIn}>
-                Log in
-              </button>
+              <a className="landing-secondary" href="#documents">Take a look inside <span aria-hidden>↘</span></a>
             </div>
-            <p className="landing-note">Invite-only for now. We add a few landlords at a time.</p>
+            <p className="landing-note">Built for a handful of homes. Open by invitation.</p>
           </div>
-          <ThisWeek />
+          <PortfolioPreview />
         </section>
 
         <section className="landing-tracks" aria-label="What it keeps track of">
-          <span className="landing-tracks-label">Keeps track of</span>
+          <span className="landing-tracks-label">A place for every detail</span>
           <ul>
             {[
               "Properties",
-              "Tenants and co-tenants",
-              "Rent and deposits held",
-              "Leases and signatures",
-              "Insurance policies",
-              "Receipts, inspections, notices",
+              "Tenants & deposits",
+              "Leases & documents",
+              "Insurance",
               "Reminders",
-              "Every change, with a date",
             ].map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
         </section>
 
+        <div className="landing-intro">
+          <p className="landing-kicker">Less admin. More breathing room.</p>
+          <h2>The details, handled.<br />The big picture, clear.</h2>
+          <p>From the first signed lease to the next renewal, everything has a home.</p>
+        </div>
+
         <Feature
           id="documents"
-          kicker="Documents"
-          title="Drop in a PDF or a phone photo. It gets read, named and filed."
+          kicker="01 / Documents"
+          title="Less filing. More finding."
           visual={<DocumentsMock />}
         >
           <p>
@@ -99,7 +102,7 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
 
         <Feature
           id="insurance"
-          kicker="Insurance"
+          kicker="02 / Insurance"
           title="Know which homes are covered, and until when."
           visual={<InsuranceMock />}
           flip
@@ -116,8 +119,8 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
 
         <Feature
           id="money"
-          kicker="Tenants and money"
-          title="Tenants, rent and deposits, without the spreadsheet."
+          kicker="03 / Tenants and money"
+          title="Every home. Every tenant. Every detail."
           visual={<HomeMock />}
         >
           <p>
@@ -133,7 +136,7 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
 
         <section id="reminders" className="landing-section">
           <div className="landing-section-head">
-            <p className="landing-kicker">Reminders</p>
+            <p className="landing-kicker">04 / A little ahead of schedule</p>
             <h2>It notices the dates, so you don't have to.</h2>
             <p>
               You don't set most of these up. They come from the leases, policies and payments already in your account,
@@ -161,8 +164,8 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
 
         <Feature
           id="leases"
-          kicker="Leases"
-          title="A California lease package, complete before it goes out."
+          kicker="05 / California leases"
+          title="From your terms to their signatures."
           visual={<AssistantMock />}
           flip
         >
@@ -243,7 +246,8 @@ export default function LandingPage({ onLogIn, onRequestAccess }: Props) {
         </section>
 
         <section className="landing-final">
-          <h2>Want to try it with your own homes?</h2>
+          <p className="landing-final-eyebrow">A smaller to-do list starts here</p>
+          <h2>Make room for a little more zen.</h2>
           <p>Send us a line about how many homes you have and where they are.</p>
           <button type="button" className="landing-cta landing-cta-light" onClick={onRequestAccess}>
             Request early access <ArrowRightIcon />
@@ -312,11 +316,30 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
 
 // --- Drawn screens: the app's real shapes, with made-up homes ------------
 
+function PortfolioPreview() {
+  return (
+    <div className="landing-preview">
+      <div className="landing-preview-top"><span><HomeIcon size={15} /> Your portfolio</span><span className="landing-preview-label">Illustrative preview</span></div>
+      <div className="landing-preview-heading"><span>Everything in its place.</span><small>Three homes. One clear view.</small></div>
+      <div className="landing-preview-homes" aria-hidden="true">
+        {[{ name: "Maple Court", type: "maple" }, { name: "Harbor View", type: "harbor" }, { name: "Olive Lane", type: "olive" }].map((home) => (
+          <div className="landing-preview-home" key={home.type}>
+            <div className={`landing-house-art landing-house-${home.type}`}><span className="landing-house-sun" /><span className="landing-house-building"><i /><i /><i /></span><span className="landing-house-tree" /></div>
+            <b>{home.name}</b><small><span /> Occupied</small>
+          </div>
+        ))}
+      </div>
+      <ThisWeek />
+      <p className="landing-preview-caption"><ShieldIcon size={13} /> Your details, thoughtfully organized.</p>
+    </div>
+  );
+}
+
 function ThisWeek() {
   const items: { tone: string; title: string; detail: string }[] = [
-    { tone: "warn", title: `Insurance for ${MAPLE} expires in 30 days`, detail: "Coastline Mutual · DP-48812 · renews Nov 14" },
-    { tone: "info", title: `Lease at ${OLIVE} ends in 60 days`, detail: "3 tenants · $2,100/mo · ends Dec 31" },
-    { tone: "wait", title: `${HARBOR} is still waiting on 1 signature`, detail: "Sent 8 days ago · 2 of 3 signed" },
+    { tone: "warn", title: "An insurance renewal is coming up", detail: `${MAPLE} · in 30 days` },
+    { tone: "info", title: "Time to think about the next lease", detail: `${OLIVE} · ends in 60 days` },
+    { tone: "wait", title: "Just one more signature", detail: `${HARBOR} · 2 of 3 signed` },
   ];
   return (
     <div className="landing-panel landing-week" aria-hidden>
