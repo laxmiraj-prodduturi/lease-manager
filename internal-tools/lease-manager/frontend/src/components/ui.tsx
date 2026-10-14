@@ -41,7 +41,7 @@ export function TermBar({ start, end, compact = false }: { start: string; end: s
 }
 
 // A generated cover for a property: no photos on file, so each one gets a
-// gradient from a hue derived from its id plus a line-drawn house mark.
+// muted tint from a hue derived from its id plus a line-drawn house mark.
 export function PropertyCover({
   propertyId,
   children,
