@@ -202,7 +202,7 @@ export default function PropertiesPage({
   return (
     <div className="page-enter">
       <header className="dash-header">
-        <div>
+        <div className="dash-header-copy">
           <span className="eyebrow">{today}</span>
           <h1>
             {greeting()}, {ownerName.split(" ")[0]}
@@ -219,62 +219,48 @@ export default function PropertiesPage({
         </button>
       </header>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <span className="stat-icon stat-icon-indigo">
+      <section className="portfolio-summary card" aria-label="Portfolio summary">
+        <div className="portfolio-summary-item">
+          <span className="portfolio-summary-icon">
             <BuildingIcon />
           </span>
-          <div className="stat-body">
-            <div className="stat-label">Properties</div>
-            <div className="stat-value">{properties.length}</div>
-            <div className="stat-sub">{plural(unitTotal, "unit")} in total</div>
+          <div className="portfolio-summary-body">
+            <span className="portfolio-summary-label">Properties</span>
+            <strong>{properties.length}</strong>
+            <small>{plural(unitTotal, "unit")} total</small>
           </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-icon stat-icon-green">
+        <div className="portfolio-summary-item">
+          <span className="portfolio-summary-icon portfolio-summary-icon-success">
             <DoorIcon />
           </span>
-          <div className="stat-body">
-            <div className="stat-label">Occupancy</div>
-            <div className="stat-value">
-              {occupancyPct}%
-              <span className="stat-value-sub">
-                {occupiedCount}/{properties.length}
-              </span>
-            </div>
-            <div className="meter meter-green">
-              <span style={{ width: `${occupancyPct}%` }} />
-            </div>
+          <div className="portfolio-summary-body">
+            <span className="portfolio-summary-label">Occupancy</span>
+            <strong>{occupancyPct}%</strong>
+            <small>{occupiedCount} of {properties.length} occupied</small>
           </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-icon stat-icon-amber">
+        <div className="portfolio-summary-item">
+          <span className="portfolio-summary-icon portfolio-summary-icon-warning">
             <DollarIcon />
           </span>
-          <div className="stat-body">
-            <div className="stat-label">Monthly rent</div>
-            <div className="stat-value">{money(monthlyRentTotal)}</div>
-            <div className="stat-sub">{money(monthlyRentTotal * 12)} a year</div>
+          <div className="portfolio-summary-body">
+            <span className="portfolio-summary-label">Monthly rent</span>
+            <strong>{money(monthlyRentTotal)}</strong>
+            <small>{money(monthlyRentTotal * 12)} yearly</small>
           </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-icon stat-icon-violet">
+        <div className="portfolio-summary-item">
+          <span className="portfolio-summary-icon portfolio-summary-icon-olive">
             <CheckIcon size={18} />
           </span>
-          <div className="stat-body">
-            <div className="stat-label">Leases signed</div>
-            <div className="stat-value">
-              {coveragePct}%
-              <span className="stat-value-sub">
-                {signedCount}/{leaseRows.length}
-              </span>
-            </div>
-            <div className="meter meter-violet">
-              <span style={{ width: `${coveragePct}%` }} />
-            </div>
+          <div className="portfolio-summary-body">
+            <span className="portfolio-summary-label">Leases signed</span>
+            <strong>{coveragePct}%</strong>
+            <small>{signedCount} of {leaseRows.length} signed</small>
           </div>
         </div>
-      </div>
+      </section>
 
       <div className="dash-panels">
         <section className="card panel">
@@ -341,15 +327,18 @@ export default function PropertiesPage({
         </section>
       </div>
 
-      <div className="section-heading">
-        <span className="section-icon">
-          <BuildingIcon size={17} />
-        </span>
-        <h2>Properties</h2>
-        <span className="count-chip">{properties.length}</span>
+      <div className="dashboard-section-head">
+        <div className="section-heading">
+          <span className="section-icon">
+            <BuildingIcon size={17} />
+          </span>
+          <h2>Properties</h2>
+          <span className="count-chip">{properties.length}</span>
+        </div>
+        <p>Rent, occupants, and lease status by home.</p>
       </div>
 
-      <div className="property-grid">
+      <div className={`property-grid${properties.length === 1 ? " property-grid-single" : ""}`}>
         {properties.map((p) => {
           const metaItems: { icon: JSX.Element; label: string; value: string }[] = [];
           if (p.hoa_name) metaItems.push({ icon: <ShieldIcon size={14} />, label: "HOA", value: p.hoa_name });
@@ -393,6 +382,11 @@ export default function PropertiesPage({
                     {p.county && cityLine ? ` · ${p.county} County` : ""}
                     {` · ${plural(p.unit_count, "unit")}`}
                   </div>
+                  {properties.length === 1 && (
+                    <span className="property-card-open">
+                      Open property <ArrowRightIcon size={14} />
+                    </span>
+                  )}
                 </div>
 
                 <div className="property-card-rent">
@@ -437,21 +431,17 @@ export default function PropertiesPage({
             </div>
           );
         })}
-        <button type="button" className="property-card-add" onClick={onAddProperty}>
-          <span className="property-card-add-icon">
-            <PlusIcon size={20} />
-          </span>
-          Add a property
-        </button>
       </div>
 
-      <div className="section-heading">
-        <span className="section-icon">
-          <InboxIcon size={17} />
-        </span>
-        <h2>Leases</h2>
+      <div className="dashboard-section-head dashboard-section-head-leases">
+        <div className="section-heading">
+          <span className="section-icon">
+            <InboxIcon size={17} />
+          </span>
+          <h2>Leases</h2>
+        </div>
+        <p>Every agreement and where it stands.</p>
       </div>
-      <p className="leases-subhead-text">Every lease generated so far, and where it stands.</p>
 
       <LeaseTable
         leases={leases}
