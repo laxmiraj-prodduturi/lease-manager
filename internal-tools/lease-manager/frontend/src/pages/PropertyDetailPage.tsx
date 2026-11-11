@@ -239,9 +239,16 @@ export default function PropertyDetailPage({
   if (!property) return <p className="error">Property not found.</p>;
 
   const rows = buildLeaseRows(leases, tenants);
-  // The property's headline paperwork state: its furthest-along lease.
+  // The property's headline paperwork state: its furthest-along lease, and
+  // of equals the newest - an old lease recorded for history never wins
+  // over the current one.
   const leaseState = rows.reduce<(typeof rows)[number] | null>(
-    (best, r) => (best === null || STATUS_RANK[r.status] > STATUS_RANK[best.status] ? r : best),
+    (best, r) =>
+      best === null ||
+      STATUS_RANK[r.status] > STATUS_RANK[best.status] ||
+      (STATUS_RANK[r.status] === STATUS_RANK[best.status] && (r.leaseStart || "") > (best.leaseStart || ""))
+        ? r
+        : best,
     null
   );
   const activeTenants = tenants.filter((t) => t.status !== "past");

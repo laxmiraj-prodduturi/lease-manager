@@ -5,7 +5,7 @@ import pytest
 
 from app.agents import runtime, store
 from app.models import DocumentAnalysisResult, LeaseTerms
-from app.services import audit, db, document_filing, documents, lease_terms
+from app.services import audit, db, document_filing, documents, lease_terms, reminders
 from tests.test_agent_core import call, launched, run  # noqa: F401 - fixtures
 from tests.test_documents import PDF, analysis, api, bucket, stage  # noqa: F401 - fixtures
 
@@ -268,3 +268,53 @@ async def test_set_up_needs_a_filed_signed_lease_under_a_property(owner, propert
         await lease_terms.set_up_from_document(owner, receipt["document_id"])
     with pytest.raises(ValueError, match="No filed document"):
         await lease_terms.set_up_from_document(owner, "doc-nope")
+
+
+# --- old leases, recorded as history ------------------------------------------
+
+
+async def test_an_ended_lease_is_history_not_the_current_tenancy(owner, property_id, run, launched, analysis):
+    """The exact mix-up from production: an old lease naming the owner and
+    the current tenants must not change who lives there, rent or deposit.
+    """
+    await db.upsert_standard_template(owner, {"landlord_name": "Laxmi Raj Reddy"})
+    current = await lease_for(owner, property_id, names=("Sawan Singh Dabra", "Jasbir Singh"), rent=2750, security_deposit=2700)
+    await db.update_lease_status(owner, current["lease_id"], "signed")
+    before = await db.get_property_detail(owner, property_id)
+
+    doc, _ = await file_unmatched(
+        owner,
+        property_id,
+        analysis,
+        launched,
+        tenant_names=["Laxmi Raj Reddy Prodduturi", "Sawan Singh Dabra", "Old Roommate"],
+        lease_start="2024-03-01",
+        lease_end="2025-02-28",
+        rent=2700,
+    )
+    proposed = await call(owner, "set_up_lease_from_document", {"document_id": doc["document_id"]})
+    card = (await store.get_pending_action(owner, proposed["action_id"]))["summary"]
+    assert card["Ended lease"].startswith("Ended 2025-02-28") and card["Adds past tenants"] == "Old Roommate"
+    assert card["Not added (you, the owner)"] == "Laxmi Raj Reddy Prodduturi"
+    outcome = (await runtime.resolve_action(owner, proposed["action_id"], approved=True))["result"]
+    assert outcome["ended"] and outcome["tenants_added_as"] == "past"
+
+    tenants = {t["name"]: t for t in await db.list_tenants(owner, property_id)}
+    assert "Laxmi Raj Reddy Prodduturi" not in tenants
+    assert tenants["Old Roommate"]["status"] == "past"
+    assert tenants["Sawan Singh Dabra"]["status"] == "active" and tenants["Sawan Singh Dabra"]["rent"] == 2750  # untouched
+
+    after = await db.get_property_detail(owner, property_id)
+    assert (after["rent"], after["deposits_held"]) == (before["rent"], before["deposits_held"]) == (2750, 2700)
+    assert sorted(after["current_tenants"]) == ["Jasbir Singh", "Sawan Singh Dabra"]
+
+    # Recorded after it ended: no "lease ended" reminder for it.
+    rules = [r for r in await reminders.list_reminders(owner) if r["rule"] == "lease_ending"]
+    assert all(r.get("lease_id") != outcome["lease_id"] for r in rules)
+
+
+def test_the_owner_is_never_a_tenant_difference():
+    _, conflicts = lease_terms.compare(
+        LEASE, [{"name": "Jane Doe"}], signed(tenant_names=["Jane Doe", "Laxmi Raj Reddy"]), owners=["Laxmi Raj Reddy"]
+    )
+    assert conflicts == []

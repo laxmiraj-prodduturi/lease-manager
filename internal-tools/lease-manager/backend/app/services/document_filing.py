@@ -147,7 +147,7 @@ async def lease_preview(owner_id: str, lease_id: str | None, terms: dict | None)
     if lease is None:
         return {}
     tenants = await db.get_tenants_by_ids(owner_id, lease.get("tenant_ids") or [])
-    fill, conflicts = lease_terms.compare(lease, tenants, terms)
+    fill, conflicts = lease_terms.compare(lease, tenants, terms, await lease_terms.owner_names(owner_id))
     return {"would_fill_in": fill, "differences_from_lease": conflicts}
 
 
