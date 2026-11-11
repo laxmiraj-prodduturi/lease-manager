@@ -317,3 +317,6 @@ class Document(BaseModel):
     insurance_id: Optional[str] = None
     uploaded_at: str = ""
     filed_at: str = ""
+    # Who and until when, for the documents list: tenants + lease_end for
+    # a lease, insurer + expires for a policy (app/routers/documents.py).
+    key_facts: dict = {}

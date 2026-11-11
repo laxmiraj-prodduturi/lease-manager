@@ -1,5 +1,6 @@
 import { Property, StoredDocument, api } from "../api/client";
 import { DownloadIcon, FileIcon, InboxIcon } from "./icons";
+import { formatDate } from "../lib/format";
 
 export const DOCUMENT_TYPE_LABEL: Record<string, string> = {
   insurance: "Insurance",
@@ -25,6 +26,16 @@ function formatFiled(ts: string): string {
   return Number.isNaN(d.getTime())
     ? ts
     : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+// Who and until when, in one line: "Jane Doe & Raj Kumar · Ends Feb 28, 2027".
+function keyFacts(d: StoredDocument): string {
+  const f = d.key_facts ?? {};
+  const parts =
+    d.document_type === "insurance"
+      ? [f.insurer, f.expires && `Expires ${formatDate(f.expires)}`]
+      : [f.tenants?.length ? f.tenants.join(" & ") : "", f.lease_end && `Ends ${formatDate(f.lease_end)}`];
+  return parts.filter(Boolean).join(" · ");
 }
 
 function formatSize(bytes: number): string {
@@ -82,10 +93,7 @@ export default function DocumentList({ documents, properties, emptyMessage }: Pr
                       <a href={api.documentFileUrl(d.document_id)} target="_blank" rel="noreferrer" className="cell-primary">
                         {d.file_name}
                       </a>
-                      {d.summary && <span className="cell-sub">{d.summary}</span>}
-                      {d.original_filename && d.original_filename !== d.file_name && (
-                        <span className="cell-sub">Uploaded as {d.original_filename}</span>
-                      )}
+                      {keyFacts(d) && <span className="cell-sub">{keyFacts(d)}</span>}
                     </div>
                   </div>
                 </td>
