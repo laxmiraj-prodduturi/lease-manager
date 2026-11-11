@@ -123,7 +123,14 @@ def due_reminders(
         status = lease.get("status")
         start, end = _date(lease.get("lease_start")), _date(lease.get("lease_end"))
 
-        if status == "signed" and end:
+        # A lease signed outside the app and recorded after it had already
+        # ended is history, not news.
+        recorded_after_end = bool(
+            end
+            and lease.get("template_used") == "uploaded_signed_lease"
+            and (_date(lease.get("generated_date")) or date.min) > end
+        )
+        if status == "signed" and end and not recorded_after_end:
             # Superseded once a later lease for the same property is under way.
             renewed = any(
                 other["lease_id"] != lease["lease_id"]

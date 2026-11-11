@@ -392,7 +392,8 @@ async def add_tenant(owner_id: str, tenant: dict) -> dict:
         "rent": tenant.get("rent", 0),
         "lease_start": tenant["lease_start"],
         "lease_end": tenant["lease_end"],
-        "status": "active",
+        # "past" for someone recorded from a lease that has already ended.
+        "status": tenant.get("status", "active"),
         "occupants": tenant.get("occupants", ""),
         "pet_policy": tenant.get("pet_policy", ""),
         "security_deposit": tenant.get("security_deposit", 0),

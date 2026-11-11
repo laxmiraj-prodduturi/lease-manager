@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, timezone
 
 from app.config import settings
-from app.services import db, documents
+from app.services import db, documents, insurance
 
 log = logging.getLogger(__name__)
 
@@ -86,12 +86,14 @@ def clean(terms: dict | None) -> dict:
     }
 
 
-def compare(lease: dict, tenants: list[dict], terms: dict) -> tuple[dict, list[dict]]:
+def compare(lease: dict, tenants: list[dict], terms: dict, owners: list[str] = ()) -> tuple[dict, list[dict]]:
     """(fill, conflicts): the terms the record is missing and the document
     supplies, and every term both have but disagree on. A term the document
-    leaves blank says nothing either way.
+    leaves blank says nothing either way. `owners` are the owner's own
+    names, which a lease names as landlord, never as a tenant.
     """
     terms = clean(terms)
+    terms["tenant_names"], _ = without_owners(terms["tenant_names"], list(owners))
     fill: dict = {}
     conflicts: list[dict] = []
     for field in (*DATE_FIELDS, *MONEY_FIELDS):
@@ -145,7 +147,7 @@ async def record_from_document(owner_id: str, lease_id: str, document_id: str, t
         raise LookupError(f"No lease {lease_id}")
     tenants = await db.get_tenants_by_ids(owner_id, lease.get("tenant_ids") or [])
     terms = clean(terms)
-    fill, conflicts = compare(lease, tenants, terms)
+    fill, conflicts = compare(lease, tenants, terms, await owner_names(owner_id))
     if fill:
         await db.update_lease_terms(owner_id, lease_id, fill, "the signed lease")
     signed_terms = {
@@ -180,17 +182,44 @@ async def _tenants_by_name(owner_id: str, property_id: str) -> dict[str, dict]:
     return {_name_key(t["name"]): t for t in await db.list_tenants(owner_id, property_id)}
 
 
+async def owner_names(owner_id: str) -> list[str]:
+    """The owner's own names (Settings), which a lease names as landlord."""
+    return insurance.landlord_names(await db.get_standard_template(owner_id))
+
+
+def without_owners(names: list[str], owners: list[str]) -> tuple[list[str], list[str]]:
+    """(tenants, owners): a lease's parties with the owner's own names set
+    apart - the landlord signs the lease too, and is never its tenant.
+    """
+    kept = [n for n in names if not any(insurance.names_match(n, o) for o in owners)]
+    return kept, [n for n in names if n not in kept]
+
+
+def has_ended(terms: dict, on: date | None = None) -> bool:
+    end = terms.get("lease_end") or ""
+    return bool(end) and end < (on or date.today()).isoformat()
+
+
+async def _set_up_plan(owner_id: str, document_id: str) -> tuple[dict, dict, dict]:
+    doc, terms = await _unmatched_signed_lease(owner_id, document_id)
+    tenants, owners = without_owners(terms["tenant_names"], await owner_names(owner_id))
+    if not tenants:
+        raise ValueError(f"The only party read from {doc.get('file_name')} is you, the owner - no tenants to add.")
+    existing = await _tenants_by_name(owner_id, doc["property_id"])
+    plan = {
+        "tenants": tenants,
+        "not_tenants": owners,
+        "ended": has_ended(terms),
+        "new_tenants": [n for n in tenants if _name_key(n) not in existing],
+        "existing_tenants": [n for n in tenants if _name_key(n) in existing],
+    }
+    return doc, terms, plan
+
+
 async def set_up_preview(owner_id: str, document_id: str) -> dict:
     """What set_up_from_document would do, for the approval card."""
-    doc, terms = await _unmatched_signed_lease(owner_id, document_id)
-    existing = await _tenants_by_name(owner_id, doc["property_id"])
-    return {
-        "property_id": doc["property_id"],
-        "file_name": doc.get("file_name"),
-        "terms": terms,
-        "new_tenants": [n for n in terms["tenant_names"] if _name_key(n) not in existing],
-        "existing_tenants": [n for n in terms["tenant_names"] if _name_key(n) in existing],
-    }
+    doc, terms, plan = await _set_up_plan(owner_id, document_id)
+    return {"property_id": doc["property_id"], "file_name": doc.get("file_name"), "terms": terms, **plan}
 
 
 async def set_up_from_document(owner_id: str, document_id: str) -> dict:
@@ -199,21 +228,27 @@ async def set_up_from_document(owner_id: str, document_id: str) -> dict:
     the lease - signed, linked to this file - with the terms the document
     states. The values come from what was read off the document when it was
     filed, never from anyone retyping them.
+
+    A lease that has already ended is history: its new tenants are added as
+    past tenants, and tenants already on record are linked to it untouched -
+    so an old lease never changes who lives there now, or their rent.
     """
-    doc, terms = await _unmatched_signed_lease(owner_id, document_id)
+    doc, terms, plan = await _set_up_plan(owner_id, document_id)
     property_id = doc["property_id"]
     existing = await _tenants_by_name(owner_id, property_id)
+    ended = plan["ended"]
     rent = terms["rent"] or 0
     deposit = terms["security_deposit"] or 0
     tenant_ids, added = [], []
-    for name in terms["tenant_names"]:
+    for name in plan["tenants"]:
         tenant = existing.get(_name_key(name))
         if tenant is not None:
-            # Already on record: fill in what it's missing, never overwrite it.
+            # Already on record: fill in what it's missing, never overwrite
+            # it - and nothing at all from a lease that's over.
             blanks = {
                 f: v
                 for f, v in (("rent", rent), ("security_deposit", deposit), ("lease_start", terms["lease_start"]), ("lease_end", terms["lease_end"]))
-                if v and _blank(f, tenant.get(f))
+                if v and _blank(f, tenant.get(f)) and not ended
             }
             if blanks:
                 tenant = await db.update_tenant(owner_id, tenant["tenant_id"], blanks)
@@ -227,6 +262,7 @@ async def set_up_from_document(owner_id: str, document_id: str) -> dict:
                     "lease_start": terms["lease_start"],
                     "lease_end": terms["lease_end"],
                     "security_deposit": deposit,
+                    "status": "past" if ended else "active",
                 },
             )
             existing[_name_key(name)] = tenant
@@ -253,8 +289,11 @@ async def set_up_from_document(owner_id: str, document_id: str) -> dict:
     await db.link_document_to_lease(owner_id, document_id, lease["lease_id"], lease["tenant_ids"])
     return {
         "lease_id": lease["lease_id"],
+        "ended": ended,
         "tenants_added": added,
-        "tenants_already_on_record": [n for n in terms["tenant_names"] if n not in added],
+        "tenants_added_as": "past" if ended else "active",
+        "tenants_already_on_record": [n for n in plan["tenants"] if n not in added],
+        "not_added_owner": plan["not_tenants"],
         "tenant_ids": lease["tenant_ids"],
     }
 

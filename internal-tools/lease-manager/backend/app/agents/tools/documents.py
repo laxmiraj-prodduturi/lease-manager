@@ -237,10 +237,17 @@ async def _set_up_card(ctx: ToolCtx, args: DocumentRef) -> tuple[str, dict]:
     terms = preview["terms"]
     prop = await db.get_property(ctx.owner_id, preview["property_id"])
     card: dict = {"From": preview["file_name"], "Property": prop["address"] if prop else preview["property_id"]}
+    if preview["ended"]:
+        card["Ended lease"] = (
+            f"Ended {terms['lease_end']}: recorded as history - new tenants are added as past tenants, "
+            "and current tenants, rent and deposit are unchanged"
+        )
     if preview["new_tenants"]:
-        card["Adds tenants"] = ", ".join(preview["new_tenants"])
+        card["Adds past tenants" if preview["ended"] else "Adds tenants"] = ", ".join(preview["new_tenants"])
     if preview["existing_tenants"]:
         card["Already on record"] = ", ".join(preview["existing_tenants"])
+    if preview["not_tenants"]:
+        card["Not added (you, the owner)"] = ", ".join(preview["not_tenants"])
     card["Term"] = f"{terms['lease_start'] or 'not stated'} → {terms['lease_end'] or 'month-to-month'}"
     card["Rent"] = f"${terms['rent']:,.0f}/mo" if terms["rent"] else "Not stated"
     card["Deposit"] = f"${terms['security_deposit']:,.0f}" if terms["security_deposit"] else "Not stated"
