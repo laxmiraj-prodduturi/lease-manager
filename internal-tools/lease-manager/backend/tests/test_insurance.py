@@ -321,3 +321,23 @@ async def test_resolving_through_the_api(owner, property_id, api):
     other = await db.add_property(owner, {"street": "2 Elm St", "city": "Fresno", "state": "CA", "postal_code": "93701"})
     wrong = f"/api/properties/{other['property_id']}/insurance/{filed['insurance_id']}/resolve"
     assert (await api.post(wrong, json={"choices": {}})).status_code == 404
+
+
+async def test_the_documents_list_shows_who_and_until_when(owner, property_id, api, model):
+    # A lease signed elsewhere, not linked yet: what was read off it.
+    lease_doc = await document_filing.store_and_file(
+        owner, property_id=property_id, document_type="signed_lease", content=PDF, original_filename="l.pdf", source="chat"
+    )
+    await db.set_document_analysis(
+        owner, lease_doc["document_id"], {"lease_terms": {"tenant_names": ["Jasbir Singh"], "lease_end": "2027-02-28"}}
+    )
+    # A policy, then its renewal: the first copy keeps showing its own term.
+    read_as(model, insured_address="")
+    first = (await api.post(f"/api/properties/{property_id}/insurance", files={"file": ("a.pdf", PDF, "application/pdf")})).json()
+    read_as(model, insured_address="", effective_date="2027-06-01", expiration_date="2028-06-01")
+    await api.post(f"/api/properties/{property_id}/insurance", files={"file": ("b.pdf", PDF + b"2", "application/pdf")})
+
+    facts = {d["document_id"]: d["key_facts"] for d in (await api.get("/api/documents")).json()}
+    assert facts[lease_doc["document_id"]] == {"tenants": ["Jasbir Singh"], "lease_end": "2027-02-28"}
+    assert sorted(f["expires"] for f in facts.values() if "insurer" in f) == ["2027-06-01", "2028-06-01"]
+    assert first["record"]["provider"] == "State Farm"

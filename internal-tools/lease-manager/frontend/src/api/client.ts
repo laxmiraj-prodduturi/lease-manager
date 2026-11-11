@@ -81,6 +81,8 @@ export interface StoredDocument {
   insurance_id: string | null;
   uploaded_at: string;
   filed_at: string;
+  // Who and until when: a lease's tenants and end date, a policy's insurer and expiry.
+  key_facts: { tenants?: string[]; lease_end?: string; insurer?: string; expires?: string };
 }
 
 // Something that needs the owner's attention (backend app/services/reminders.py).
