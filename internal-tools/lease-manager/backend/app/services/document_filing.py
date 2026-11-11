@@ -15,7 +15,7 @@ shown on the approval card is exactly the name the file gets.
 import hashlib
 from datetime import datetime, timezone
 
-from app.services import db, documents, storage
+from app.services import db, documents, lease_terms, storage
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 # What a file is, from its first bytes - never from its name or the
@@ -139,10 +139,40 @@ def file_name(key: str) -> str:
     return key.rsplit("/", 1)[-1]
 
 
+async def lease_preview(owner_id: str, lease_id: str | None, terms: dict | None) -> dict:
+    """What filing a signed copy against this lease would do to it: the
+    terms it would fill in, and where it disagrees with the record.
+    """
+    lease = await db.get_lease(owner_id, lease_id) if lease_id and terms else None
+    if lease is None:
+        return {}
+    tenants = await db.get_tenants_by_ids(owner_id, lease.get("tenant_ids") or [])
+    fill, conflicts = lease_terms.compare(lease, tenants, terms)
+    return {"would_fill_in": fill, "differences_from_lease": conflicts}
+
+
 async def analyze(owner_id: str, document_id: str, session_id: str | None = None) -> dict:
     """Reads a staged upload: what it is, which property/lease it matches,
     the details it carries, and whether the same file is already filed.
+    A document that's already filed isn't read again: what was read from
+    it when it was filed is returned, with where it's filed.
     """
+    filed = await db.get_document(owner_id, document_id)
+    if filed is not None and filed.get("status") == "filed":
+        analysis = filed.get("analysis") or {}
+        if analysis.get("lease_terms"):
+            analysis = {**analysis, "lease_terms": lease_terms.clean(analysis["lease_terms"])}
+        return {
+            "document_id": document_id,
+            "original_filename": filed.get("original_filename"),
+            **analysis,
+            "filed_as": {
+                "file_name": filed.get("file_name"),
+                "document_type": filed.get("document_type"),
+                "property_id": filed.get("property_id"),
+                "lease_id": filed.get("lease_id"),
+            },
+        }
     doc = await staged(owner_id, document_id, session_id)
     content = await storage.get_object(doc["staged_key"])
     result, matched_lease_id = await documents.analyze_document(
@@ -155,6 +185,7 @@ async def analyze(owner_id: str, document_id: str, session_id: str | None = None
         "document_id": document_id,
         "original_filename": doc["original_filename"],
         **analysis,
+        **(await lease_preview(owner_id, matched_lease_id, analysis.get("lease_terms"))),
         "already_filed_as": [
             {"file_name": d.get("file_name"), "property_id": d.get("property_id"), "filed_at": d.get("filed_at")}
             for d in duplicates
@@ -179,7 +210,8 @@ async def file_staged(
     "other", an unknown or missing property as "unassigned", and a lease
     link that doesn't check out is simply left off. Only a link that does
     check out has an effect - an insurance record for a policy at a real
-    property, or the linked lease marked signed for a signed lease. What
+    property, or the linked lease marked signed for a signed lease (with
+    the terms its analysis read off it applied - see lease_terms.py). What
     was left off is reported in the result's "notes".
     """
     doc = await staged(owner_id, document_id, session_id)
@@ -216,6 +248,15 @@ async def file_staged(
         record = {"insurance_id": insurance["insurance_id"]}
     elif document_type == "signed_lease" and lease is not None:
         await db.update_lease_signed(owner_id, lease_id, uri)
+        terms = (doc.get("analysis") or {}).get("lease_terms")
+        if terms:
+            record["lease_terms"] = await lease_terms.record_from_document(owner_id, lease_id, document_id, terms)
+    elif document_type == "signed_lease" and property_id != UNASSIGNED:
+        # No lease on record for it: say what it names, so the tenants and
+        # lease can be set up from it (lease_terms.set_up_from_document).
+        terms = lease_terms.clean((doc.get("analysis") or {}).get("lease_terms"))
+        if terms["tenant_names"]:
+            record["no_lease_on_record"] = terms
 
     filed = await db.mark_document_filed(
         owner_id,

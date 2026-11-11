@@ -227,8 +227,11 @@ async def test_list_attachments_finds_this_conversations_files(owner, run):
 async def test_a_filed_or_foreign_upload_is_explained_precisely(owner, property_id, run):
     filed = await stage(owner)
     await document_filing.file_staged(owner, filed["document_id"], document_type="receipt", property_id=property_id)
+    # Not an error: what's on record about it, without reading it again.
+    again = await document_filing.analyze(owner, filed["document_id"], run.session_id)
+    assert again["filed_as"]["document_type"] == "receipt" and again["filed_as"]["property_id"] == property_id
     with pytest.raises(document_filing.FilingError, match="already filed, as"):
-        await document_filing.analyze(owner, filed["document_id"], run.session_id)
+        await document_filing.file_staged(owner, filed["document_id"], document_type="receipt", property_id=property_id)
 
     elsewhere = await stage(owner, session="another-session")
     with pytest.raises(document_filing.FilingError, match="No attached file"):

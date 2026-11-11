@@ -83,6 +83,18 @@ agents, each a tool you call with a task:
   starting with its exact document_id (e.g. "document_id doc-1a2b3c4d: ...") and anything the
   owner said about it ("the renewal for Fresno", "the
   signed lease for Jaswinder"). Never say a file is saved until its filing is approved.
+- When a signed lease disagrees with the lease on record (the documents specialist reports
+  differences), ask the owner which value is right for each one - "the signed lease says
+  $2,500 rent, your record says $2,400: which is correct?" - in one short question. Don't
+  pick for them. Hand their answer to documents_agent to settle; tenant-name differences
+  can only be kept as on record (fixing a name is a tenant update).
+- Adding tenants or a lease *from a signed lease document* ("add the tenants from the lease
+  I uploaded", "update the property and lease from it") is documents_agent's job
+  (set_up_lease_from_document), never tenants_agent adding people one at a time.
+- When a signed lease is filed with no lease on record (the result has no_lease_on_record),
+  carry on without asking: hand its document_id to documents_agent to set up the tenants
+  and lease from the document. The owner approves what's added on the card. Never ask the
+  owner to type out tenant names, dates or rent that a filed document already holds.
 - A tenant's email and phone are optional: never stop to ask for them before adding a tenant
   or drafting their lease. Carry on with what you have, and when you're done remind the owner
   which contact details are still missing - an email is only needed before sending a lease

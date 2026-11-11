@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { api, Lease, Property, Tenant } from "../api/client";
 import { DownloadIcon, FileIcon, InboxIcon, RefreshIcon, SendIcon, SparkleIcon, TrashIcon, UploadIcon } from "./icons";
 import { StatusBadge } from "./StatusBadge";
+import TermConflicts from "./TermConflicts";
 import { AvatarStack, TermBar } from "./ui";
 import { LeaseRow, buildLeaseRows } from "../lib/leaseRows";
 import { formatDate, money } from "../lib/format";
@@ -200,167 +201,182 @@ export default function LeaseTable({
                 const tenantName = row.tenantNames.join(" & ") || "—";
                 const hasTerm = Boolean(row.leaseStart && row.leaseEnd);
                 const lease = row.lease;
+                const conflicts = lease?.term_conflicts ?? [];
                 return (
-                  <tr key={row.key}>
-                    {showPropertyColumn && (
-                      <td data-label="Property">
-                        <div className="cell-stack">
-                          <span className="cell-primary">{property?.street || property?.address || row.propertyId}</span>
-                          {property?.city && (
-                            <span className="cell-sub">
-                              {property.city}, {property.state}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                    <td data-label="Tenant">
-                      <div className="entity-cell">
-                        <AvatarStack names={row.tenantNames.length ? row.tenantNames : ["?"]} size="sm" />
-                        <span className="entity-name">{tenantName}</span>
-                      </div>
-                    </td>
-                    <td data-label="Rent" className="cell-money">
-                      {row.rent ? money(row.rent) : "—"}
-                    </td>
-                    <td data-label="Term">
-                      {hasTerm ? (
-                        <div className="cell-stack cell-term">
-                          <span className="cell-sub">
-                            {formatDate(row.leaseStart)} → {formatDate(row.leaseEnd)}
-                          </span>
-                          <TermBar start={row.leaseStart} end={row.leaseEnd} compact />
-                        </div>
-                      ) : (
-                        <span className="term-empty">Term not set</span>
-                      )}
-                    </td>
-                    <td data-label="Status">
-                      <StatusBadge status={row.status} />
-                      {row.status === "out_for_signature" &&
-                        (lease?.signature_recipients ?? []).length > 0 && (
-                          <ul className="signature-progress">
-                            {lease!.signature_recipients.map((r) => (
-                              <li key={`${r.email}-${r.signing_order}`}>
-                                <span
-                                  className={`signature-dot${
-                                    r.status === "signed" ? " signature-dot-done" : ""
-                                  }`}
-                                />
-                                {r.name}
-                                <em>{r.status || "waiting"}</em>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                    </td>
-                    <td data-label="Actions" className="td-actions">
-                      <div className={`lease-actions${lease === null ? " lease-actions-stack" : ""}`}>
-                        {lease === null ? (
-                          <>
-                            <button
-                              type="button"
-                              className="button-sm"
-                              disabled={generatingKey === row.key}
-                              onClick={() => handleGenerate(row)}
-                            >
-                              <SparkleIcon size={14} />
-                              {generatingKey === row.key ? "Generating…" : "Generate draft"}
-                            </button>
-                            {!hasTerm && (
-                              <span className="lease-action-hint">
-                                No lease dates yet — the assistant will ask
+                  <Fragment key={row.key}>
+                    <tr className={conflicts.length ? "row-has-conflicts" : undefined}>
+                      {showPropertyColumn && (
+                        <td data-label="Property">
+                          <div className="cell-stack">
+                            <span className="cell-primary">{property?.street || property?.address || row.propertyId}</span>
+                            {property?.city && (
+                              <span className="cell-sub">
+                                {property.city}, {property.state}
                               </span>
                             )}
-                          </>
+                          </div>
+                        </td>
+                      )}
+                      <td data-label="Tenant">
+                        <div className="entity-cell">
+                          <AvatarStack names={row.tenantNames.length ? row.tenantNames : ["?"]} size="sm" />
+                          <span className="entity-name">{tenantName}</span>
+                        </div>
+                      </td>
+                      <td data-label="Rent" className="cell-money">
+                        {row.rent ? money(row.rent) : "—"}
+                      </td>
+                      <td data-label="Term">
+                        {hasTerm ? (
+                          <div className="cell-stack cell-term">
+                            <span className="cell-sub">
+                              {formatDate(row.leaseStart)} → {formatDate(row.leaseEnd)}
+                            </span>
+                            <TermBar start={row.leaseStart} end={row.leaseEnd} compact />
+                          </div>
                         ) : (
-                          <>
-                            {/* Sending is offered once the lease is marked
-                                ready; a draft still has open questions, and
-                                an already-sent one must be voided in
-                                SignWell before it can go out again. */}
-                            {row.status === "final" ? (
+                          <span className="term-empty">Term not set</span>
+                        )}
+                      </td>
+                      <td data-label="Status">
+                        <StatusBadge status={row.status} />
+                        {conflicts.length > 0 && (
+                          <span className="term-conflicts-flag">
+                            {conflicts.length} difference{conflicts.length === 1 ? "" : "s"} to check
+                          </span>
+                        )}
+                        {row.status === "out_for_signature" &&
+                          (lease?.signature_recipients ?? []).length > 0 && (
+                            <ul className="signature-progress">
+                              {lease!.signature_recipients.map((r) => (
+                                <li key={`${r.email}-${r.signing_order}`}>
+                                  <span
+                                    className={`signature-dot${
+                                      r.status === "signed" ? " signature-dot-done" : ""
+                                    }`}
+                                  />
+                                  {r.name}
+                                  <em>{r.status || "waiting"}</em>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                      </td>
+                      <td data-label="Actions" className="td-actions">
+                        <div className={`lease-actions${lease === null ? " lease-actions-stack" : ""}`}>
+                          {lease === null ? (
+                            <>
                               <button
                                 type="button"
                                 className="button-sm"
-                                disabled={sendingLeaseId === lease.lease_id}
-                                onClick={() =>
-                                  run(setSendingLeaseId, lease.lease_id, () =>
-                                    api.sendForSignature(lease.lease_id)
-                                  )
-                                }
+                                disabled={generatingKey === row.key}
+                                onClick={() => handleGenerate(row)}
                               >
-                                <SendIcon size={14} />
-                                {sendingLeaseId === lease.lease_id ? "Sending…" : "Send to sign"}
+                                <SparkleIcon size={14} />
+                                {generatingKey === row.key ? "Generating…" : "Generate draft"}
                               </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`button-sm${row.status === "draft" ? "" : " button-secondary"}`}
-                                onClick={() => onOpenReview(lease.lease_id)}
-                              >
-                                <FileIcon size={14} />
-                                {row.status === "draft" ? "Review & finish" : "Open"}
-                              </button>
-                            )}
-                            <span className="icon-group">
-                              {row.status === "final" && (
+                              {!hasTerm && (
+                                <span className="lease-action-hint">
+                                  No lease dates yet — the assistant will ask
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {/* Sending is offered once the lease is marked
+                                  ready; a draft still has open questions, and
+                                  an already-sent one must be voided in
+                                  SignWell before it can go out again. */}
+                              {row.status === "final" ? (
                                 <button
                                   type="button"
-                                  className="icon-button"
-                                  title="Review & finish"
-                                  aria-label="Review & finish"
+                                  className="button-sm"
+                                  disabled={sendingLeaseId === lease.lease_id}
+                                  onClick={() =>
+                                    run(setSendingLeaseId, lease.lease_id, () =>
+                                      api.sendForSignature(lease.lease_id)
+                                    )
+                                  }
+                                >
+                                  <SendIcon size={14} />
+                                  {sendingLeaseId === lease.lease_id ? "Sending…" : "Send to sign"}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`button-sm${row.status === "draft" ? "" : " button-secondary"}`}
                                   onClick={() => onOpenReview(lease.lease_id)}
                                 >
-                                  <FileIcon size={15} />
+                                  <FileIcon size={14} />
+                                  {row.status === "draft" ? "Review & finish" : "Open"}
                                 </button>
                               )}
-                              <a
-                                href={api.draftDownloadUrl(lease.lease_id)}
-                                className="icon-button"
-                                title="Download PDF"
-                                aria-label="Download PDF"
-                              >
-                                <DownloadIcon size={15} />
-                              </a>
-                              {row.status !== "signed" && (
-                                <label
-                                  className={`icon-button${uploadingLeaseId === lease.lease_id ? " icon-button-busy" : ""}`}
-                                  title="Upload signed PDF"
-                                  aria-label="Upload signed PDF"
+                              <span className="icon-group">
+                                {row.status === "final" && (
+                                  <button
+                                    type="button"
+                                    className="icon-button"
+                                    title="Review & finish"
+                                    aria-label="Review & finish"
+                                    onClick={() => onOpenReview(lease.lease_id)}
+                                  >
+                                    <FileIcon size={15} />
+                                  </button>
+                                )}
+                                <a
+                                  href={api.draftDownloadUrl(lease.lease_id)}
+                                  className="icon-button"
+                                  title="Download PDF"
+                                  aria-label="Download PDF"
                                 >
-                                  <UploadIcon size={15} />
-                                  <input
-                                    type="file"
-                                    accept="application/pdf"
-                                    hidden
-                                    disabled={uploadingLeaseId === lease.lease_id}
-                                    onChange={(e) => {
-                                      const file = e.target.files?.[0];
-                                      if (file)
-                                        run(setUploadingLeaseId, lease.lease_id, () =>
-                                          api.uploadSignedLease(lease.lease_id, file)
-                                        );
-                                    }}
-                                  />
-                                </label>
-                              )}
-                              <button
-                                type="button"
-                                className="icon-button icon-button-danger"
-                                title="Delete lease"
-                                aria-label="Delete lease"
-                                disabled={deletingLeaseId === lease.lease_id}
-                                onClick={() => handleDelete(lease)}
-                              >
-                                <TrashIcon />
-                              </button>
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                                  <DownloadIcon size={15} />
+                                </a>
+                                {row.status !== "signed" && (
+                                  <label
+                                    className={`icon-button${uploadingLeaseId === lease.lease_id ? " icon-button-busy" : ""}`}
+                                    title="Upload signed PDF"
+                                    aria-label="Upload signed PDF"
+                                  >
+                                    <UploadIcon size={15} />
+                                    <input
+                                      type="file"
+                                      accept="application/pdf"
+                                      hidden
+                                      disabled={uploadingLeaseId === lease.lease_id}
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file)
+                                          run(setUploadingLeaseId, lease.lease_id, () =>
+                                            api.uploadSignedLease(lease.lease_id, file)
+                                          );
+                                      }}
+                                    />
+                                  </label>
+                                )}
+                                <button
+                                  type="button"
+                                  className="icon-button icon-button-danger"
+                                  title="Delete lease"
+                                  aria-label="Delete lease"
+                                  disabled={deletingLeaseId === lease.lease_id}
+                                  onClick={() => handleDelete(lease)}
+                                >
+                                  <TrashIcon />
+                                </button>
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {lease && conflicts.length > 0 && (
+                      <tr className="row-conflicts">
+                        <td colSpan={showPropertyColumn ? 6 : 5}>
+                          <TermConflicts lease={lease} onResolved={() => onChanged()} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })}
             </tbody>

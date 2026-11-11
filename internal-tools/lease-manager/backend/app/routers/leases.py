@@ -5,8 +5,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.dependencies import get_current_owner_id
-from app.models import Lease, LeaseGenerateRequest
-from app.services import db, document_filing, lease_workflow
+from app.models import Lease, LeaseGenerateRequest, TermResolution
+from app.services import db, document_filing, lease_terms, lease_workflow
 from app.services.lease_workflow import (
     LeaseDataMissing,
     LeaseNotFound,
@@ -162,8 +162,22 @@ async def upload_signed_lease(
     except document_filing.UploadRejected as e:
         raise HTTPException(status_code=422, detail=str(e))
     await db.update_lease_signed(owner_id, lease_id, filed["storage_uri"])
+    # Any differences from the record come back as the lease's term_conflicts.
+    await lease_terms.read_signed_copy(owner_id, lease_id, filed, content)
 
     return await db.get_lease(owner_id, lease_id)
+
+
+@router.post("/{lease_id}/term-conflicts/resolve", response_model=Lease)
+async def resolve_term_conflicts(
+    lease_id: str, payload: TermResolution, owner_id: str = Depends(get_current_owner_id)
+):
+    try:
+        return await lease_terms.resolve(owner_id, lease_id, payload.choices)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.delete("/{lease_id}")

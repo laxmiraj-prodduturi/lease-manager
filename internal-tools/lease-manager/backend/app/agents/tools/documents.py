@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.agents.registry import Approval, Effect, ToolCtx, tool
-from app.services import db, document_filing
+from app.services import db, document_filing, lease_terms
 
 AGENT = "documents"
 
@@ -123,6 +123,18 @@ async def _file_card(ctx: ToolCtx, args: FileDocumentArgs) -> tuple[str, dict]:
             card["Lease"] = f"{' & '.join(t['name'] for t in tenants)} · {lease['lease_start']} → {lease['lease_end']}"
             if args.document_type == "signed_lease" and lease["property_id"] == args.property_id:
                 card["Effect"] = "Marks this lease signed"
+                preview = await document_filing.lease_preview(
+                    ctx.owner_id, args.lease_id, ((doc or {}).get("analysis") or {}).get("lease_terms")
+                )
+                fill = preview.get("would_fill_in") or {}
+                if fill:
+                    card["Fills in"] = ", ".join(lease_terms.LABELS[f].lower() for f in fill)
+                differences = preview.get("differences_from_lease") or []
+                if differences:
+                    card["Differs from record"] = "; ".join(
+                        f"{c['label']}: {c['on_file']} on file, {c['in_document']} in the document" for c in differences
+                    )
+                    card["Record"] = "Not changed where they differ - you'll choose which is right"
     for label, value in (
         ("Insurer", args.provider),
         ("Policy", args.policy_number),
@@ -168,5 +180,93 @@ async def file_document(ctx: ToolCtx, args: FileDocumentArgs) -> dict:
         document_type=filed["document_type"],
         property_id=filed["property_id"],
     )
-    keep = ("document_id", "document_type", "property_id", "lease_id", "file_name", "insurance_id", "notes")
-    return {k: filed.get(k) for k in keep}
+    keep = (
+        "document_id", "document_type", "property_id", "lease_id", "file_name", "insurance_id",
+        "lease_terms", "no_lease_on_record", "notes",
+    )
+    return {k: filed.get(k) for k in keep if k in filed}
+
+
+async def _set_up_card(ctx: ToolCtx, args: DocumentRef) -> tuple[str, dict]:
+    try:
+        preview = await lease_terms.set_up_preview(ctx.owner_id, args.document_id)
+    except ValueError as e:
+        return "Set up lease from document", {"Problem": str(e)}
+    terms = preview["terms"]
+    prop = await db.get_property(ctx.owner_id, preview["property_id"])
+    card: dict = {"From": preview["file_name"], "Property": prop["address"] if prop else preview["property_id"]}
+    if preview["new_tenants"]:
+        card["Adds tenants"] = ", ".join(preview["new_tenants"])
+    if preview["existing_tenants"]:
+        card["Already on record"] = ", ".join(preview["existing_tenants"])
+    card["Term"] = f"{terms['lease_start'] or 'not stated'} → {terms['lease_end'] or 'month-to-month'}"
+    card["Rent"] = f"${terms['rent']:,.0f}/mo" if terms["rent"] else "Not stated"
+    card["Deposit"] = f"${terms['security_deposit']:,.0f}" if terms["security_deposit"] else "Not stated"
+    card["Effect"] = "Records the lease as signed, linked to this file"
+    return "Set up lease from document", card
+
+
+@tool(agent=AGENT, args=DocumentRef, effect=Effect.WRITE, approval=Approval.REQUIRED, summarize=_set_up_card)
+async def set_up_lease_from_document(ctx: ToolCtx, args: DocumentRef) -> dict:
+    """For a signed lease filed with no lease on record (file_document's
+    no_lease_on_record): adds the tenants it names who aren't at that
+    property yet and records the lease as signed, with the dates, rent and
+    deposit read from the document, linked to the file. Takes only the
+    document_id - the values come from the document itself. Needs the
+    owner's approval.
+    """
+    try:
+        return await lease_terms.set_up_from_document(ctx.owner_id, args.document_id)
+    except (LookupError, ValueError) as e:
+        return {"error": str(e)}
+
+
+class TermChoice(BaseModel):
+    field: Literal["lease_start", "lease_end", "rent", "security_deposit", "tenants"] = Field(
+        description="The field of an open difference (differences_from_lease / term_conflicts)."
+    )
+    keep: Literal["document", "record"] = Field(
+        description="'document' to take the signed lease's value, 'record' to keep the value on file. "
+        "Tenants can only be 'record' (acknowledged) - names are changed on the tenant itself."
+    )
+
+
+class ResolveDifferencesArgs(BaseModel):
+    lease_id: str = Field(description="The signed lease's lease_id.")
+    choices: list[TermChoice] = Field(description="The owner's decision for each difference they settled.")
+
+
+async def _resolve_card(ctx: ToolCtx, args: ResolveDifferencesArgs) -> tuple[str, dict]:
+    lease = await db.get_lease(ctx.owner_id, args.lease_id)
+    conflicts = {c["field"]: c for c in (lease or {}).get("term_conflicts") or []}
+    card: dict = {}
+    for choice in args.choices:
+        c = conflicts.get(choice.field)
+        if c is None:
+            card[choice.field] = "No open difference"
+        elif choice.keep == "document":
+            card[c["label"]] = f"{c['on_file']} → {c['in_document']} (from the signed lease)"
+        else:
+            card[c["label"]] = f"Keep {c['on_file']} (the document says {c['in_document']})"
+    return "Settle lease differences", card
+
+
+@tool(
+    agent=AGENT,
+    args=ResolveDifferencesArgs,
+    effect=Effect.WRITE,
+    approval=Approval.REQUIRED,
+    summarize=_resolve_card,
+)
+async def resolve_lease_differences(ctx: ToolCtx, args: ResolveDifferencesArgs) -> dict:
+    """Settles where a signed lease disagrees with the lease on record, the
+    way the owner decided: take the document's value or keep the record's,
+    per field. Only use values the owner chose - never decide for them.
+    Needs the owner's approval.
+    """
+    try:
+        lease = await lease_terms.resolve(ctx.owner_id, args.lease_id, {c.field: c.keep for c in args.choices})
+    except (LookupError, ValueError) as e:
+        return {"error": str(e)}
+    keep = ("lease_id", "rent", "security_deposit", "lease_start", "lease_end", "term_conflicts")
+    return {k: lease.get(k) for k in keep}

@@ -123,6 +123,42 @@ class Lease(BaseModel):
     # so the UI can say who has signed and who is still outstanding.
     signature_recipients: list["SignatureRecipient"] = []
     signature_sent_at: str = ""
+    # What the uploaded signed copy says (app/services/lease_terms.py), and
+    # where it disagrees with this record and the owner hasn't decided yet.
+    signed_terms: Optional["SignedLeaseTerms"] = None
+    term_conflicts: list["TermConflict"] = []
+
+
+class LeaseTerms(BaseModel):
+    """The key terms read off a lease document. Blank / None means the
+    document didn't say (or couldn't be read), never zero or "nobody".
+    """
+
+    tenant_names: list[str] = []
+    lease_start: str = ""
+    lease_end: str = ""
+    rent: Optional[float] = None
+    security_deposit: Optional[float] = None
+
+
+class SignedLeaseTerms(LeaseTerms):
+    document_id: str = ""
+    read_at: str = ""
+
+
+class TermConflict(BaseModel):
+    field: str
+    label: str
+    on_file: str
+    in_document: str
+    # False for a difference the owner can only acknowledge here (tenant
+    # names: renaming or adding people is done on the tenant itself).
+    can_apply: bool = True
+
+
+class TermResolution(BaseModel):
+    # field -> "document" (take the signed copy's value) or "record" (keep ours)
+    choices: dict[str, Literal["document", "record"]]
 
 
 class SignatureRecipient(BaseModel):
@@ -182,6 +218,8 @@ class DocumentAnalysisResult(BaseModel):
     coverage_amount: float = 0
     effective_date: str = ""
     expiration_date: str = ""
+    # signed_lease / lease_draft only.
+    lease_terms: Optional[LeaseTerms] = None
     summary: str
 
 
