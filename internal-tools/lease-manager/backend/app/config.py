@@ -22,9 +22,15 @@ class Settings(BaseSettings):
 
     # LiteLLM model ids for the chat assistant (app/agents). The supervisor
     # plans and talks to the owner; specialists run one domain's tools.
-    # Both default to the model the existing flows were tuned against.
-    agent_supervisor_model: str = "openai/gpt-4o"
-    agent_specialist_model: str = "openai/gpt-4o"
+    # The small model is enough for both: every write still goes through
+    # the server's checks and an approval card.
+    agent_supervisor_model: str = "openai/gpt-4o-mini"
+    agent_specialist_model: str = "openai/gpt-4o-mini"
+    # Reads uploaded documents (app/services/documents.py): leases and
+    # policies, including what's typed into forms and scanned pages. The
+    # larger model, because tested on real filled-in leases it read the
+    # tenants reliably where the small one sometimes didn't.
+    document_model: str = "openai/gpt-4o"
 
     mongo_uri: str = "mongodb://localhost:27017"
     mongo_db_name: str = "lease_manager"

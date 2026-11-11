@@ -8,12 +8,13 @@ from app.config import settings
 from app.models import DocumentAnalysisResult
 from app.services import db
 
-MODEL = "openai/gpt-4o"
 # A lease's parties, term, rent and deposit can run onto page 4 or 5, and
-# text is cheap; page images (a scan) are not, so those stay at three.
+# text is cheap; page images are not, so those stay at three.
 MAX_TEXT_PAGES = 6
 MAX_IMAGE_PAGES = 3
 MIN_USEFUL_TEXT_LENGTH = 40
+# Enough to read a filled-in form's handwriting-size entries.
+IMAGE_DPI = 120
 
 # See app/agents/specialists.py for why this is needed: pydantic-settings reads
 # .env into its own model, not the process environment, but litellm reads
@@ -25,18 +26,18 @@ os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
 def _extract_text_and_images(filename: str, content: bytes) -> tuple[str, list[bytes]]:
     """Returns (text, page_images_png).
 
-    Tries the PDF text layer first; falls back to rasterized page images
-    when the text layer is too short to be useful (a scanned PDF) or the
-    upload is a plain image file to begin with.
+    A PDF's text layer and images of its first pages, together. The text
+    layer alone isn't enough: a form filled in with zipForm or DocuSign has
+    the blank form as text, while what was typed into it - names, dates,
+    amounts - is drawn on the page and only visible in the image. A scan
+    has no useful text at all. A plain image file is its own page.
     """
     if filename.lower().endswith(".pdf"):
         doc = pymupdf.open(stream=content, filetype="pdf")
         pages = list(doc)
         text = "\n".join(page.get_text() for page in pages[:MAX_TEXT_PAGES]).strip()
-        if len(text) >= MIN_USEFUL_TEXT_LENGTH:
-            return text, []
-        images = [page.get_pixmap(dpi=150).tobytes("png") for page in pages[:MAX_IMAGE_PAGES]]
-        return "", images
+        images = [page.get_pixmap(dpi=IMAGE_DPI).tobytes("png") for page in pages[:MAX_IMAGE_PAGES]]
+        return (text if len(text) >= MIN_USEFUL_TEXT_LENGTH else ""), images
 
     return "", [content]
 
@@ -90,10 +91,18 @@ async def analyze_document(
         "If document_type is signed_lease: extract the primary tenant's full "
         "name into tenant_name exactly as written, so it can be matched "
         "against our tenant records - do not invent a lease id yourself.\n"
+        "An addendum, a signature page or any other document that attaches to a "
+        "lease is not itself a lease: classify it as other.\n"
         "If document_type is signed_lease or lease_draft, also fill lease_terms "
-        "from what the agreement itself states: tenant_names (every tenant "
-        "named as a party, full names exactly as written - not the landlord, "
-        "agents, guarantors or other occupants), lease_start and lease_end "
+        "from what the agreement itself states. Values typed into a form are "
+        "often only visible in the page images, not the text - read them from the "
+        "images. tenant_names: every person named as Tenant in the parties line "
+        "(e.g. the names before (\"Tenant\")), full names exactly as written. Not "
+        "the owner, landlord, Rental Property Owner (RPO), Housing Provider, "
+        "trustees, agents or brokers, and not people listed only as occupants or "
+        "residents (e.g. 'for use as a personal residence by the following named "
+        "persons'). premises_street, premises_city, premises_state (2-letter) and "
+        "premises_postal_code: the rented property's address. lease_start and lease_end "
         "(ISO YYYY-MM-DD; leave lease_end blank for month-to-month), rent (the "
         "monthly rent, a plain number) and security_deposit (a plain number). "
         "Leave any term the document doesn't clearly state blank or null - "
@@ -102,7 +111,7 @@ async def analyze_document(
         "(for a receipt: what was paid, how much and when).\n\n"
     )
     if text:
-        instructions += f"Document text:\n{text}"
+        instructions += f"Document text (the page images show what was filled in):\n{text}"
     else:
         instructions += "Document text: (none extracted - see the attached page image(s))"
 
@@ -114,9 +123,12 @@ async def analyze_document(
         )
 
     response = await acompletion(
-        model=MODEL,
+        model=settings.document_model,
         messages=[{"role": "user", "content": content_parts}],
         response_format=DocumentAnalysisResult,
+        # Reading, not writing: the same document should read the same way
+        # every time it's uploaded.
+        temperature=0,
     )
     result = DocumentAnalysisResult.model_validate_json(response.choices[0].message.content)
 

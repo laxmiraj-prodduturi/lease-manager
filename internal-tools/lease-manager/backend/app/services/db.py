@@ -891,6 +891,28 @@ async def set_document_analysis(owner_id: str, document_id: str, analysis: dict)
     )
 
 
+async def assign_document(owner_id: str, document_id: str, fields: dict) -> dict:
+    """Moves a filed document under a property (its new property_id and
+    storage location), and records the move.
+    """
+    before = await _db().documents.find_one_and_update(
+        {"owner_id": _oid(owner_id), "document_id": document_id, "status": "filed"},
+        {"$set": fields},
+        return_document=ReturnDocument.BEFORE,
+    )
+    if before is None:
+        raise LookupError(f"No filed document {document_id}")
+    after = _document({**before, **fields})
+    await audit.record(
+        owner_id,
+        "document.moved",
+        f"Document filed under a property: {after.get('file_name')}",
+        property_ids=[before.get("property_id"), after.get("property_id")],
+        details={"document_id": document_id, "from": before.get("file_name"), "to": after.get("file_name")},
+    )
+    return after
+
+
 async def link_document_to_lease(owner_id: str, document_id: str, lease_id: str, tenant_ids: list[str]) -> None:
     """Links a filed document to the lease it turned out to belong to."""
     await _db().documents.update_one(

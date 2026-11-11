@@ -73,6 +73,10 @@ def test_only_real_terms_get_through_from_a_document():
         "lease_end": "2027-10-31",
         "rent": None,
         "security_deposit": 2400.0,
+        "premises_street": "",
+        "premises_city": "",
+        "premises_state": "",
+        "premises_postal_code": "",
     }
 
 
@@ -256,17 +260,17 @@ async def test_tenants_and_a_signed_lease_are_set_up_from_the_document(owner, pr
     reused = (await db.get_tenants_by_ids(owner, [existing["tenant_id"]]))[0]
     assert (reused["rent"], reused["security_deposit"], reused["lease_start"]) == (2750, 2700, "2026-03-01")  # blanks filled
 
+    # Can't succeed again, so no card is shown at all - the model gets why.
     again = await call(owner, "set_up_lease_from_document", {"document_id": doc["document_id"]})
-    card = (await store.get_pending_action(owner, again["action_id"]))["summary"]
-    assert "already linked" in card["Problem"]
+    assert "already linked" in again["error"] and "action_id" not in again
 
 
 async def test_set_up_needs_a_filed_signed_lease_under_a_property(owner, property_id, analysis):
     receipt = await stage(owner, content=PDF + b" receipt")
     await document_filing.file_staged(owner, receipt["document_id"], document_type="receipt", property_id=property_id)
-    with pytest.raises(ValueError, match="isn't filed as a signed lease"):
+    with pytest.raises(ValueError, match="isn't a signed lease \\(it's receipt\\)"):
         await lease_terms.set_up_from_document(owner, receipt["document_id"])
-    with pytest.raises(ValueError, match="No filed document"):
+    with pytest.raises(ValueError, match="No document"):
         await lease_terms.set_up_from_document(owner, "doc-nope")
 
 
@@ -318,3 +322,92 @@ def test_the_owner_is_never_a_tenant_difference():
         LEASE, [{"name": "Jane Doe"}], signed(tenant_names=["Jane Doe", "Laxmi Raj Reddy"]), owners=["Laxmi Raj Reddy"]
     )
     assert conflicts == []
+
+
+async def test_one_card_sets_up_property_tenants_and_lease_from_a_lease(owner, run, launched, analysis, monkeypatch):
+    """The request that dead-ended: "create property, lease and tenants from
+    this document" for a property that isn't on record. One card does it all.
+    """
+    from app.services import places
+
+    async def lookup_address(query):
+        return {"street": "6670 E Madison Ave", "city": "Fresno", "state": "CA", "postal_code": "93727"}
+
+    monkeypatch.setattr(places, "lookup_address", lookup_address)
+    analysis["result"] = DocumentAnalysisResult(
+        document_type="signed_lease",
+        lease_terms=LeaseTerms(
+            tenant_names=["Sawan Singh Dabra", "Manish Manish"],
+            lease_start="2024-03-01",
+            lease_end="2025-02-28",
+            rent=2700,
+            security_deposit=2700,
+            premises_street="6670 East Madison Avenue",
+            premises_city="Fresno",
+            premises_state="CA",
+            premises_postal_code="93727",
+        ),
+        summary="Signed lease.",
+    )
+    doc = await stage(owner, name="lease.pdf")
+    await document_filing.analyze(owner, doc["document_id"])
+
+    proposed = await call(owner, "set_up_lease_from_document", {"document_id": doc["document_id"]})
+    card = (await store.get_pending_action(owner, proposed["action_id"]))["summary"]
+    assert card["Adds property"] == "6670 E Madison Ave, Fresno, CA 93727"
+    assert card["Files it"] == "Under this property, as a signed lease" and card["Adds past tenants"] == "Sawan Singh Dabra, Manish Manish"
+    assert await db.list_properties(owner) == []  # nothing until approved
+    outcome = await runtime.resolve_action(owner, proposed["action_id"], approved=True)
+    assert outcome["status"] == "executed", outcome
+
+    [prop] = await db.list_properties(owner)
+    filed = await db.get_document(owner, doc["document_id"])
+    [lease] = await db.list_leases(owner)
+    assert filed["property_id"] == prop["property_id"] == lease["property_id"] and filed["lease_id"] == lease["lease_id"]
+    assert lease["status"] == "signed" and (lease["rent"], lease["security_deposit"]) == (2700, 2700)
+
+    # A second lease at that address finds the property instead of adding another.
+    again = await stage(owner, content=PDF + b" current", name="current.pdf")
+    analysis["result"].lease_terms.lease_start, analysis["result"].lease_terms.lease_end = "2026-03-01", "2027-02-28"
+    await document_filing.analyze(owner, again["document_id"])
+    proposed = await call(owner, "set_up_lease_from_document", {"document_id": again["document_id"]})
+    card = (await store.get_pending_action(owner, proposed["action_id"]))["summary"]
+    assert "Adds property" not in card and card["Property"] == prop["address"]
+
+    # Filing the first one again is refused up front - no card that would fail.
+    refused = await call(owner, "file_document", {"document_id": doc["document_id"], "document_type": "signed_lease"})
+    assert "already filed" in refused["error"] and "action_id" not in refused
+
+
+async def test_without_a_readable_address_it_asks_for_the_property(owner, run, launched, analysis):
+    analysis["result"] = DocumentAnalysisResult(
+        document_type="signed_lease", lease_terms=LeaseTerms(tenant_names=["Jane Doe"]), summary="Signed lease."
+    )
+    doc = await stage(owner, name="lease.pdf")
+    await document_filing.analyze(owner, doc["document_id"])
+    refused = await call(owner, "set_up_lease_from_document", {"document_id": doc["document_id"]})
+    assert "Pass the property_id" in refused["error"] and "action_id" not in refused
+
+
+async def test_an_unassigned_file_can_go_under_its_property_later(owner, run, launched, analysis):
+    from app.models import InsuranceTerms
+
+    analysis["result"] = DocumentAnalysisResult(
+        document_type="insurance",
+        insurance_terms=InsuranceTerms(policy_type="landlord", provider="GEICO", policy_number="P-1", expiration_date="2027-03-01"),
+        summary="A policy.",
+    )
+    doc = await stage(owner, name="policy.pdf")
+    await document_filing.analyze(owner, doc["document_id"])
+    await document_filing.file_staged(owner, doc["document_id"], document_type="insurance")  # no property yet
+    prop = await db.add_property(owner, {"street": "1 Elm St", "city": "Fresno", "state": "CA", "postal_code": "93701"})
+
+    proposed = await call(owner, "file_under_property", {"document_id": doc["document_id"], "property_id": prop["property_id"]})
+    card = (await store.get_pending_action(owner, proposed["action_id"]))["summary"]
+    assert card["Saved as"].startswith(f"{prop['property_id']}_insurance_") and card["Effect"] == "Adds the policy to this property"
+    await runtime.resolve_action(owner, proposed["action_id"], approved=True)
+
+    moved = await db.get_document(owner, doc["document_id"])
+    [policy] = await db.list_insurance_records(owner, prop["property_id"])
+    assert moved["property_id"] == prop["property_id"] and moved["insurance_id"] == policy["insurance_id"]
+    assert policy["provider"] == "GEICO" and policy["storage_uri"] == moved["storage_uri"]

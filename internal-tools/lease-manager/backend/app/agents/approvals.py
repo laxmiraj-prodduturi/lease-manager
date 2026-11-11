@@ -25,7 +25,17 @@ async def propose(run: runctx.RunContext, spec: registry.ToolSpec, args) -> dict
     Returns what the model sees instead of a result.
     """
     ctx = registry.ToolCtx(owner_id=run.owner_id, run=run)
-    title, summary = await spec.card(ctx, args)
+    try:
+        title, summary = await spec.card(ctx, args)
+    except registry.Refused as e:
+        await run.emit("tool.failed", tool=spec.name, error=str(e)[:400])
+        return {
+            "error": str(e),
+            "note": (
+                "No approval card was shown: this can't succeed as asked. Don't call it again "
+                "unchanged - fix the cause the error names, or report it."
+            ),
+        }
     stored_args = args.model_dump(mode="json")
     action, created = await store.create_pending_action(
         run.owner_id,

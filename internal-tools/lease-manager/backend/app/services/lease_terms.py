@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, timezone
 
 from app.config import settings
-from app.services import db, documents, insurance
+from app.services import db, documents, insurance, places
 
 log = logging.getLogger(__name__)
 
@@ -79,10 +79,16 @@ def clean(terms: dict | None) -> dict:
         name = " ".join(str(name).split())
         if name and len(name) <= MAX_NAME_LENGTH and NAME_RE.fullmatch(name):
             names.append(name)
+    state = str(terms.get("premises_state") or "").strip().upper()
+    postal = str(terms.get("premises_postal_code") or "").strip()
     return {
         "tenant_names": names[:MAX_TENANTS],
         **{f: _iso_date(terms.get(f)) if terms.get(f) else "" for f in DATE_FIELDS},
         **{f: _amount(terms.get(f)) for f in MONEY_FIELDS},
+        "premises_street": insurance._text(terms.get("premises_street")),
+        "premises_city": insurance._text(terms.get("premises_city"), insurance.NAME_RE),
+        "premises_state": state if re.fullmatch(r"[A-Z]{2}", state) else "",
+        "premises_postal_code": postal if re.fullmatch(r"\d{5}(-\d{4})?", postal) else "",
     }
 
 
@@ -159,23 +165,74 @@ async def record_from_document(owner_id: str, lease_id: str, document_id: str, t
     return {"filled": fill, "conflicts": conflicts}
 
 
-async def _unmatched_signed_lease(owner_id: str, document_id: str) -> tuple[dict, dict]:
-    """(document, cleaned terms) for a filed signed lease that isn't linked
-    to a lease yet and names its tenants - or ValueError saying why not.
+async def _unmatched_signed_lease(owner_id: str, document_id: str, property_id: str | None = None) -> tuple[dict, dict, str]:
+    """(document, cleaned terms, the property it's for) for a signed lease
+    that isn't linked to a lease yet and names its tenants - or ValueError
+    saying why not. The document may still be just attached (staged) or
+    filed unassigned, as long as `property_id` says where it belongs; the
+    caller files or moves it there before set_up_from_document.
     """
     doc = await db.get_document(owner_id, document_id)
-    if doc is None or doc.get("status") != "filed":
-        raise ValueError(f"No filed document {document_id}.")
-    if doc.get("document_type") != "signed_lease":
-        raise ValueError(f"{doc.get('file_name')} isn't filed as a signed lease.")
+    if doc is None or doc.get("status") not in ("staged", "filed"):
+        raise ValueError(f"No document {document_id}.")
+    name = doc.get("file_name") or doc.get("original_filename") or document_id
+    analysis = doc.get("analysis") or {}
+    if doc.get("status") == "staged" and not analysis:
+        raise ValueError(f"{name} hasn't been read yet - call analyze_document first.")
+    kind = doc.get("document_type") if doc.get("status") == "filed" else analysis.get("document_type")
+    if kind != "signed_lease":
+        raise ValueError(f"{name} isn't a signed lease (it's {str(kind or 'unknown').replace('_', ' ')}).")
     if doc.get("lease_id"):
-        raise ValueError(f"{doc.get('file_name')} is already linked to a lease.")
-    if not doc.get("property_id") or doc["property_id"] == "unassigned":
-        raise ValueError(f"{doc.get('file_name')} isn't filed under a property yet - file it under one first.")
-    terms = clean((doc.get("analysis") or {}).get("lease_terms"))
+        raise ValueError(f"{name} is already linked to a lease.")
+    filed_under = doc.get("property_id") if doc.get("status") == "filed" and doc.get("property_id") != "unassigned" else None
+    if filed_under and property_id and property_id != filed_under:
+        raise ValueError(f"{name} is filed under another property ({filed_under}).")
+    terms = clean(analysis.get("lease_terms"))
     if not terms["tenant_names"]:
-        raise ValueError(f"No tenant names could be read from {doc.get('file_name')}.")
-    return doc, terms
+        raise ValueError(f"No tenant names could be read from {name}.")
+    target = filed_under or property_id
+    new_property = None
+    if target and await db.get_property(owner_id, target) is None:
+        raise ValueError(f"No property {target}.")
+    if not target:
+        # Where the lease says: a property on record at that address, or a
+        # new one from it.
+        target, new_property = await property_for_premises(owner_id, terms)
+        if not (target or new_property):
+            raise ValueError(
+                f"{name} doesn't state a complete property address that could be read. Pass the "
+                "property_id it belongs to (add the property first if it's new)."
+            )
+    return doc, terms, target, new_property
+
+
+async def property_for_premises(owner_id: str, terms: dict) -> tuple[str | None, dict | None]:
+    """(property_id, None) for a property on record at the lease's address,
+    (None, {street, city, state, postal_code}) for one to add, or (None,
+    None) when the lease doesn't give a usable address. A new address is
+    checked against Google Places when it's set up, so the property is
+    added the way the Add Property form would add it.
+    """
+    street = terms.get("premises_street") or ""
+    if not street:
+        return None, None
+    for prop in await db.list_properties(owner_id):
+        if insurance.address_matches(street, prop) and (
+            not terms.get("premises_postal_code") or not prop.get("postal_code") or terms["premises_postal_code"][:5] == prop["postal_code"][:5]
+        ):
+            return prop["property_id"], None
+    read = {
+        "street": street,
+        "city": terms.get("premises_city") or "",
+        "state": terms.get("premises_state") or "",
+        "postal_code": terms.get("premises_postal_code") or "",
+    }
+    found = await places.lookup_address(", ".join(v for v in read.values() if v))
+    if found and found.get("street") and insurance.address_matches(street, {"street": found["street"]}):
+        read = {k: found.get(k) or read[k] for k in read}
+    if not all(read.values()):
+        return None, None
+    return None, read
 
 
 async def _tenants_by_name(owner_id: str, property_id: str) -> dict[str, dict]:
@@ -200,13 +257,16 @@ def has_ended(terms: dict, on: date | None = None) -> bool:
     return bool(end) and end < (on or date.today()).isoformat()
 
 
-async def _set_up_plan(owner_id: str, document_id: str) -> tuple[dict, dict, dict]:
-    doc, terms = await _unmatched_signed_lease(owner_id, document_id)
+async def _set_up_plan(owner_id: str, document_id: str, property_id: str | None = None) -> tuple[dict, dict, dict]:
+    doc, terms, target, new_property = await _unmatched_signed_lease(owner_id, document_id, property_id)
     tenants, owners = without_owners(terms["tenant_names"], await owner_names(owner_id))
     if not tenants:
-        raise ValueError(f"The only party read from {doc.get('file_name')} is you, the owner - no tenants to add.")
-    existing = await _tenants_by_name(owner_id, doc["property_id"])
+        raise ValueError("The only party read from the lease is you, the owner - no tenants to add.")
+    existing = await _tenants_by_name(owner_id, target) if target else {}
     plan = {
+        "property_id": target,
+        # Set up first when the lease is for a property not on record yet.
+        "new_property": new_property,
         "tenants": tenants,
         "not_tenants": owners,
         "ended": has_ended(terms),
@@ -216,10 +276,18 @@ async def _set_up_plan(owner_id: str, document_id: str) -> tuple[dict, dict, dic
     return doc, terms, plan
 
 
-async def set_up_preview(owner_id: str, document_id: str) -> dict:
-    """What set_up_from_document would do, for the approval card."""
-    doc, terms, plan = await _set_up_plan(owner_id, document_id)
-    return {"property_id": doc["property_id"], "file_name": doc.get("file_name"), "terms": terms, **plan}
+async def set_up_preview(owner_id: str, document_id: str, property_id: str | None = None) -> dict:
+    """What set_up_from_document would do, for the approval card - and a
+    ValueError if it can't be done, so no card is shown for it.
+    """
+    doc, terms, plan = await _set_up_plan(owner_id, document_id, property_id)
+    return {
+        "file_name": doc.get("file_name") or doc.get("original_filename"),
+        "status": doc.get("status"),
+        "filed_under": doc.get("property_id") if doc.get("status") == "filed" else None,
+        "terms": terms,
+        **plan,
+    }
 
 
 async def set_up_from_document(owner_id: str, document_id: str) -> dict:
@@ -234,7 +302,9 @@ async def set_up_from_document(owner_id: str, document_id: str) -> dict:
     so an old lease never changes who lives there now, or their rent.
     """
     doc, terms, plan = await _set_up_plan(owner_id, document_id)
-    property_id = doc["property_id"]
+    if doc.get("status") != "filed" or doc.get("property_id") != plan["property_id"]:
+        raise ValueError(f"{document_id} has to be filed under its property first.")
+    property_id = plan["property_id"]
     existing = await _tenants_by_name(owner_id, property_id)
     ended = plan["ended"]
     rent = terms["rent"] or 0
@@ -293,7 +363,10 @@ async def set_up_from_document(owner_id: str, document_id: str) -> dict:
         "tenants_added": added,
         "tenants_added_as": "past" if ended else "active",
         "tenants_already_on_record": [n for n in plan["tenants"] if n not in added],
-        "not_added_owner": plan["not_tenants"],
+        # The owner signs the lease too; leaving them off is correct and
+        # final - nothing further to do about these names.
+        "owner_names_not_tenants": plan["not_tenants"],
+        "done": "Property, tenants and lease are all set up from this document; nothing else to add for it.",
         "tenant_ids": lease["tenant_ids"],
     }
 

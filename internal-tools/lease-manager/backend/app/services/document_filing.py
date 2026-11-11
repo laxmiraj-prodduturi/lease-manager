@@ -297,6 +297,31 @@ async def file_staged(
     return {**filed, "notes": notes}
 
 
+async def assign_to_property(owner_id: str, document_id: str, property_id: str) -> dict:
+    """Files a document that was filed unassigned (its property didn't
+    exist yet, or wasn't known) under a property: renamed and moved to the
+    property's folder, and given the record filing would have made - an
+    insurance policy for a policy. A signed lease is then set up from
+    lease_terms.set_up_from_document.
+    """
+    doc = await db.get_document(owner_id, document_id)
+    if doc is None or doc.get("status") != "filed":
+        raise FilingError(f"No filed document {document_id}.")
+    if doc.get("property_id") != UNASSIGNED:
+        raise FilingError(f"{doc.get('file_name')} is already filed under a property.")
+    if await db.get_property(owner_id, property_id) is None:
+        raise FilingError(f"No property {property_id}.")
+
+    key = await planned_key(owner_id, doc, property_id, doc["document_type"])
+    uri = await storage.move_object(doc["storage_key"], key)
+    fields = {"property_id": property_id, "storage_key": key, "storage_uri": uri, "file_name": file_name(key)}
+    if doc["document_type"] == "insurance":
+        terms = insurance.terms_from_analysis(doc.get("analysis"), doc.get("details"))
+        filed_policy = await insurance.file_policy(owner_id, property_id, terms, document_id=document_id, storage_uri=uri)
+        fields["insurance_id"] = filed_policy["insurance_id"]
+    return await db.assign_document(owner_id, document_id, fields)
+
+
 async def store_and_file(
     owner_id: str,
     *,

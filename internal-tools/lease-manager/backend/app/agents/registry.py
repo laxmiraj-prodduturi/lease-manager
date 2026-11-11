@@ -49,6 +49,14 @@ class ToolCtx:
             await self.run.emit("ui.artifact", kind=kind, **data)
 
 
+class Refused(Exception):
+    """Raised while building an approval card when the action can't
+    succeed as asked (the document is already filed, there's no property
+    to put it under...). No card is shown - an owner should never be asked
+    to approve something that will fail - and the model gets the reason.
+    """
+
+
 ToolFn = Callable[[ToolCtx, BaseModel], Awaitable[dict | list]]
 # Builds the confirmation card's content for an approval-gated call:
 # returns (title, {label: display value}). May be async so it can resolve

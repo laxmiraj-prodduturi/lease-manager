@@ -5,7 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from app.agents.registry import Approval, Effect, ToolCtx, tool
+from app.agents.registry import Approval, Effect, Refused, ToolCtx, tool
 from app.services import db, document_filing, insurance, lease_terms
 
 AGENT = "documents"
@@ -152,6 +152,16 @@ async def _file_card(ctx: ToolCtx, args: FileDocumentArgs) -> tuple[str, dict]:
     kind = args.document_type.replace("_", " ")
     card: dict = {}
     doc = await db.get_document(ctx.owner_id, args.document_id)
+    try:
+        await document_filing.staged(ctx.owner_id, args.document_id, _session(ctx))
+    except document_filing.FilingError as e:
+        hint = ""
+        if doc and doc.get("status") == "filed" and doc.get("property_id") == document_filing.UNASSIGNED:
+            hint = (
+                " It's filed as unassigned: use set_up_lease_from_document (a signed lease) or "
+                "file_under_property (anything else) with its property_id."
+            )
+        raise Refused(f"{e}{hint}") from e
     if doc:
         card["File"] = doc.get("original_filename", args.document_id)
     card["Type"] = kind.capitalize()
@@ -229,14 +239,30 @@ async def file_document(ctx: ToolCtx, args: FileDocumentArgs) -> dict:
     return {k: filed.get(k) for k in keep if k in filed}
 
 
-async def _set_up_card(ctx: ToolCtx, args: DocumentRef) -> tuple[str, dict]:
+class SetUpArgs(BaseModel):
+    document_id: str = Field(description="The signed lease's document_id - just attached, or already filed.")
+    property_id: Optional[str] = Field(
+        default=None,
+        description="Only if the owner named a property. Leave it out otherwise: the property is found from "
+        "the lease's address, or added from it if it isn't on record yet.",
+    )
+
+
+async def _set_up_card(ctx: ToolCtx, args: SetUpArgs) -> tuple[str, dict]:
     try:
-        preview = await lease_terms.set_up_preview(ctx.owner_id, args.document_id)
+        preview = await lease_terms.set_up_preview(ctx.owner_id, args.document_id, args.property_id)
     except ValueError as e:
-        return "Set up lease from document", {"Problem": str(e)}
+        raise Refused(str(e)) from e
     terms = preview["terms"]
-    prop = await db.get_property(ctx.owner_id, preview["property_id"])
-    card: dict = {"From": preview["file_name"], "Property": prop["address"] if prop else preview["property_id"]}
+    card: dict = {"From": preview["file_name"]}
+    if preview["new_property"]:
+        p = preview["new_property"]
+        card["Adds property"] = db.format_address(p["street"], p["city"], p["state"], p["postal_code"])
+    else:
+        prop = await db.get_property(ctx.owner_id, preview["property_id"])
+        card["Property"] = prop["address"] if prop else preview["property_id"]
+    if preview["status"] == "staged" or preview["filed_under"] == document_filing.UNASSIGNED:
+        card["Files it"] = "Under this property, as a signed lease"
     if preview["ended"]:
         card["Ended lease"] = (
             f"Ended {terms['lease_end']}: recorded as history - new tenants are added as past tenants, "
@@ -255,19 +281,78 @@ async def _set_up_card(ctx: ToolCtx, args: DocumentRef) -> tuple[str, dict]:
     return "Set up lease from document", card
 
 
-@tool(agent=AGENT, args=DocumentRef, effect=Effect.WRITE, approval=Approval.REQUIRED, summarize=_set_up_card)
-async def set_up_lease_from_document(ctx: ToolCtx, args: DocumentRef) -> dict:
-    """For a signed lease filed with no lease on record (file_document's
-    no_lease_on_record): adds the tenants it names who aren't at that
-    property yet and records the lease as signed, with the dates, rent and
-    deposit read from the document, linked to the file. Takes only the
-    document_id - the values come from the document itself. Needs the
-    owner's approval.
+@tool(agent=AGENT, args=SetUpArgs, effect=Effect.WRITE, approval=Approval.REQUIRED, summarize=_set_up_card)
+async def set_up_lease_from_document(ctx: ToolCtx, args: SetUpArgs) -> dict:
+    """Records a lease signed outside the app from its document, in one
+    step: finds its property from the lease's address - adding the property
+    if it isn't on record yet - files the document under it (just attached,
+    or filed unassigned), adds the tenants it names who aren't there yet,
+    and records the lease as signed with the dates, rent and deposit read
+    from the document. Use this instead of file_document (and instead of
+    adding the property or tenants separately) for a signed lease with no
+    lease on record. Needs the owner's approval: one card for all of it.
     """
     try:
+        plan = await lease_terms.set_up_preview(ctx.owner_id, args.document_id, args.property_id)
+        if plan["new_property"]:
+            prop = await db.add_property(ctx.owner_id, {**plan["new_property"], "unit_count": 1})
+            plan["property_id"] = prop["property_id"]
+            await ctx.artifact("property_added", property_id=prop["property_id"], address=prop["address"])
+        if plan["status"] == "staged":
+            doc = await db.get_document(ctx.owner_id, args.document_id)
+            await document_filing.file_staged(
+                ctx.owner_id,
+                args.document_id,
+                document_type="signed_lease",
+                property_id=plan["property_id"],
+                summary=(doc.get("analysis") or {}).get("summary", ""),
+                session_id=_session(ctx),
+            )
+        elif plan["filed_under"] == document_filing.UNASSIGNED:
+            await document_filing.assign_to_property(ctx.owner_id, args.document_id, plan["property_id"])
         return await lease_terms.set_up_from_document(ctx.owner_id, args.document_id)
-    except (LookupError, ValueError) as e:
+    except (LookupError, ValueError, document_filing.FilingError) as e:
         return {"error": str(e)}
+
+
+class FileUnderPropertyArgs(BaseModel):
+    document_id: str = Field(description="A document filed as unassigned (filed before its property was known).")
+    property_id: str = Field(description="The property it belongs to.")
+
+
+async def _file_under_card(ctx: ToolCtx, args: FileUnderPropertyArgs) -> tuple[str, dict]:
+    doc = await db.get_document(ctx.owner_id, args.document_id)
+    prop = await db.get_property(ctx.owner_id, args.property_id)
+    if doc is None or doc.get("status") != "filed":
+        raise Refused(f"No filed document {args.document_id}.")
+    if doc.get("property_id") != document_filing.UNASSIGNED:
+        raise Refused(f"{doc.get('file_name')} is already filed under a property.")
+    if prop is None:
+        raise Refused(f"No property {args.property_id} - add it first.")
+    key = await document_filing.planned_key(ctx.owner_id, doc, prop["property_id"], doc["document_type"])
+    card = {
+        "File": doc.get("original_filename") or doc.get("file_name"),
+        "Type": doc["document_type"].replace("_", " ").capitalize(),
+        "Property": prop["address"],
+        "Saved as": document_filing.file_name(key),
+    }
+    if doc["document_type"] == "insurance":
+        card["Effect"] = "Adds the policy to this property"
+    return "File under property", card
+
+
+@tool(agent=AGENT, args=FileUnderPropertyArgs, effect=Effect.WRITE, approval=Approval.REQUIRED, summarize=_file_under_card)
+async def file_under_property(ctx: ToolCtx, args: FileUnderPropertyArgs) -> dict:
+    """Moves a document that was filed as unassigned under its property -
+    renamed for that property, and a policy added for an insurance document.
+    (A signed lease is set up with set_up_lease_from_document, which does
+    this itself.) Needs the owner's approval.
+    """
+    try:
+        doc = await document_filing.assign_to_property(ctx.owner_id, args.document_id, args.property_id)
+    except (LookupError, document_filing.FilingError) as e:
+        return {"error": str(e)}
+    return {k: doc.get(k) for k in ("document_id", "document_type", "property_id", "file_name", "insurance_id")}
 
 
 class TermChoice(BaseModel):

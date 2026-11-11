@@ -4,8 +4,8 @@ from typing import Annotated, Optional
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.agents.registry import Approval, Effect, ToolCtx, tool
-from app.services import db
+from app.agents.registry import Approval, Effect, Refused, ToolCtx, tool
+from app.services import db, lease_terms
 
 AGENT = "tenants"
 
@@ -73,6 +73,11 @@ async def _property_label(ctx: ToolCtx, property_id: str) -> str:
 
 
 async def _add_tenant_card(ctx: ToolCtx, args: AddTenantArgs) -> tuple[str, dict]:
+    if await db.get_property(ctx.owner_id, args.property_id) is None:
+        raise Refused(f"No property {args.property_id}. Use a property_id from list_properties - never a made-up one.")
+    owners = await lease_terms.owner_names(ctx.owner_id)
+    if lease_terms.without_owners([args.name], owners)[1]:
+        raise Refused(f"{args.name} is you, the owner (Settings) - the owner is never added as a tenant.")
     card = {
         "Name": args.name,
         "Email": args.email or "Not given yet - add later",

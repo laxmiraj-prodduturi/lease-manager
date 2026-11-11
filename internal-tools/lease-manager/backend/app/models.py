@@ -139,6 +139,12 @@ class LeaseTerms(BaseModel):
     lease_end: str = ""
     rent: Optional[float] = None
     security_deposit: Optional[float] = None
+    # The rented premises, so a lease for a property not on record yet can
+    # set it up too.
+    premises_street: str = ""
+    premises_city: str = ""
+    premises_state: str = ""
+    premises_postal_code: str = ""
 
 
 class SignedLeaseTerms(LeaseTerms):
