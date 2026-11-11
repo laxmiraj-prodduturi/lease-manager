@@ -154,6 +154,24 @@ or to ask for something to be created first. File with what you know and leave t
 7. Call file_document. The owner sees a card with the property, type and the file name it
    will be saved under, and nothing is stored permanently until they approve.
 
+## A signed lease's terms
+analyze_document reads a lease's tenants, dates, rent and deposit (lease_terms). Filing a
+signed lease against its lease fills in whatever the record is missing (would_fill_in) and
+never overwrites what's there: where the two disagree (differences_from_lease) the record is
+left as it is and the difference stays open on the lease. When you report a filed signed
+lease, list every difference with both values (on file vs in the document), so the owner
+can be asked which is right.
+Once the owner has said which is right, call resolve_lease_differences with their choice
+for each field ("document" or "record"). Never choose for them. Open differences on any
+lease are in list_leases as term_conflicts.
+
+A signed lease with no lease on record (a lease signed outside the app: file_document
+returns no_lease_on_record) can set up its tenants and lease: call
+set_up_lease_from_document with its document_id. It reads the tenants, dates, rent and
+deposit from the filed document itself - never ask the owner to retype them, and never
+add the tenants one by one instead. analyze_document also works on a filed document: it
+returns what was read from it when it was filed.
+
 ## Questions about documents
 Use list_documents ("which insurance do I have for Fresno?").
 """
@@ -190,7 +208,9 @@ SPECIALISTS = {
     ),
     "documents": (
         "Documents: read and file files the owner attached in the chat (insurance, signed leases, "
-        "receipts, inspections, notices) under the right property; list filed documents.",
+        "receipts, inspections, notices) under the right property; list filed documents; settle "
+        "where a signed lease's terms differ from the record, as the owner decides; set up the "
+        "tenants and lease from a signed lease that has no lease on record.",
         DOCUMENTS_PROMPT,
     ),
     "reminders": (

@@ -2498,7 +2498,11 @@ button,
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.dash-header-copy {
+  max-width: 42rem;
 }
 
 .dash-header h1 {
@@ -2516,7 +2520,137 @@ button,
   color: var(--text-muted);
 }
 
-/* KPI tiles */
+/* A single quiet summary band replaces four equally prominent KPI cards. */
+
+.portfolio-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 1.25rem;
+  overflow: hidden;
+}
+
+.portfolio-summary-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border-right: 1px solid var(--border);
+}
+
+.portfolio-summary-item:last-child {
+  border-right: none;
+}
+
+.portfolio-summary-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.portfolio-summary-icon-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.portfolio-summary-icon-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.portfolio-summary-icon-olive {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.portfolio-summary-body {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 0.08rem 0.45rem;
+}
+
+.portfolio-summary-label {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.portfolio-summary-body strong {
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.portfolio-summary-body small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1040px) {
+  .portfolio-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portfolio-summary-item:nth-child(2) {
+    border-right: none;
+  }
+
+  .portfolio-summary-item:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 560px) {
+  .portfolio-summary-item {
+    align-items: flex-start;
+    padding: 0.85rem;
+  }
+
+  .portfolio-summary-icon {
+    display: none;
+  }
+
+  .dashboard-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .portfolio-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portfolio-summary-item,
+  .portfolio-summary-item:nth-child(2) {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .portfolio-summary-item:last-child {
+    border-bottom: none;
+  }
+}
+
+/* KPI tiles used on property detail and loading states. */
 
 .stat-grid {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -2588,7 +2722,7 @@ button,
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 1rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 1.5rem;
 }
 
 @media (max-width: 860px) {
@@ -2598,14 +2732,14 @@ button,
 }
 
 .panel {
-  padding: 1.15rem 1.25rem 1.25rem;
+  padding: 1rem 1.1rem 1.1rem;
 }
 
 .panel-head {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.7rem;
 }
 
 .panel-head h2 {
@@ -2653,7 +2787,7 @@ button,
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  padding: 0.6rem 0.5rem;
+  padding: 0.55rem 0.5rem;
   background: none;
   color: var(--text);
   font-weight: 400;
@@ -2746,7 +2880,7 @@ button,
   border-radius: 999px;
   overflow: hidden;
   background: var(--surface-alt);
-  margin-bottom: 1.1rem;
+  margin-bottom: 0.9rem;
 }
 
 .pipeline-seg {
@@ -2778,16 +2912,16 @@ button,
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
 }
 
 .pipeline-legend li {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
 }
 
 .pipeline-zero {
@@ -2812,6 +2946,30 @@ button,
 
 /* Section headings */
 
+.dashboard-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 2.1rem 0 0.75rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dashboard-section-head .section-heading {
+  margin: 0;
+}
+
+.dashboard-section-head p {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.8rem;
+}
+
+.dashboard-section-head-leases {
+  margin-top: 2.75rem;
+}
+
 .section-heading .count-chip {
   margin-left: 0.1rem;
 }
@@ -2820,8 +2978,104 @@ button,
 
 .property-grid {
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 1.1rem;
-  margin-top: 1rem;
+  gap: 0.9rem;
+  margin-top: 0;
+}
+
+/* A one-home portfolio uses the available width as a useful overview rather
+   than leaving a small card beside two empty grid tracks. */
+.property-grid-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.property-grid-single .property-card {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.3fr) minmax(0, 1fr);
+}
+
+.property-grid-single .property-cover {
+  height: auto;
+  min-height: 190px;
+}
+
+.property-grid-single .property-cover-art {
+  width: 100%;
+  opacity: 0.25;
+}
+
+.property-grid-single .property-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
+  grid-template-rows: auto auto 1fr;
+  gap: 0.65rem 1.5rem;
+  align-content: start;
+  padding: 1.15rem 1.25rem;
+}
+
+.property-grid-single .property-card-body > div:first-child {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.property-grid-single .property-card-rent {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.property-grid-single .tenant-row {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
+}
+
+.property-grid-single .property-lease-status {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+.property-grid-single .meta-chips {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: end;
+}
+
+.property-card-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.7rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.property-card-clickable:hover .property-card-open svg {
+  transform: translateX(2px);
+}
+
+.property-card-open svg {
+  transition: transform 0.12s ease;
+}
+
+@media (max-width: 760px) {
+  .property-grid-single .property-card {
+    display: flex;
+  }
+
+  .property-grid-single .property-cover {
+    height: 68px;
+    min-height: 0;
+  }
+
+  .property-grid-single .property-cover-art {
+    width: 70%;
+  }
+
+  .property-grid-single .property-card-body {
+    display: flex;
+    padding: 0.85rem 1rem 1rem;
+  }
 }
 
 .property-card {
@@ -2833,8 +3087,8 @@ button,
 .property-card-body {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  padding: 1rem 1.2rem 1.2rem;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem 1rem;
   flex: 1;
 }
 
@@ -2849,7 +3103,7 @@ button,
 .property-cover {
   --hue: 120;
   position: relative;
-  height: 96px;
+  height: 68px;
   background: hsl(var(--hue) var(--tint-s) var(--tint-l));
   color: hsl(var(--hue) var(--tint-s) var(--tint-fg-l));
   overflow: hidden;
@@ -2878,14 +3132,14 @@ button,
 
 .property-cover-mark {
   position: absolute;
-  left: 1rem;
-  top: 1rem;
+  left: 0.8rem;
+  top: 0.8rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--surface) 75%, transparent);
   backdrop-filter: blur(6px);
   box-shadow: var(--shadow-sm);
@@ -2897,8 +3151,8 @@ button,
 
 .cover-pill {
   position: absolute;
-  top: 0.9rem;
-  right: 0.9rem;
+  top: 0.7rem;
+  right: 0.7rem;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -2944,8 +3198,8 @@ button,
   flex-direction: column;
   gap: 0.5rem;
   margin: 0;
-  padding: 0.7rem 0.8rem;
-  border-radius: 12px;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
   background: var(--surface-alt);
 }
 
@@ -2970,7 +3224,7 @@ button,
   align-items: center;
   gap: 0.35rem;
   max-width: 100%;
-  padding: 0.22rem 0.55rem;
+  padding: 0.18rem 0.5rem;
   border-radius: 7px;
   border: 1px solid var(--border);
   font-size: 0.76rem;
@@ -2983,37 +3237,6 @@ button,
 .meta-chip svg {
   flex: none;
   color: var(--text-faint);
-}
-
-.property-card-add {
-  width: auto;
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: none;
-  color: var(--text-muted);
-  font-weight: 600;
-  box-shadow: none;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.property-card-add:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.property-card-add-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  background: var(--surface-alt);
 }
 
 /* Avatars */
@@ -3118,7 +3341,7 @@ button,
 .lease-table-bar {
   align-items: center;
   flex-wrap: wrap;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.65rem;
 }
 
 .lease-table-error {
@@ -3213,6 +3436,173 @@ button,
   padding: 0;
 }
 
+/* A signed lease that disagrees with the record: flagged on the row, and the
+   choices in a row of their own right under it. */
+.term-conflicts-flag {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--warning);
+}
+
+.lease-table tbody tr.row-has-conflicts {
+  border-bottom: none;
+}
+
+.lease-table tbody tr.row-conflicts:hover {
+  background: none;
+}
+
+.lease-table .row-conflicts td {
+  padding-top: 0;
+  white-space: normal;
+  max-width: none;
+}
+
+.term-conflicts {
+  background: var(--warning-soft);
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  color: var(--text);
+  text-align: left;
+}
+
+.agent-chip + .term-conflicts {
+  margin-top: 0.5rem;
+}
+
+/* The chat panel is narrow: each difference stacks its label over its choices. */
+.chat-panel .term-conflicts-list li {
+  grid-template-columns: 1fr;
+  gap: 0.35rem;
+}
+
+.chat-panel .term-option {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.term-conflicts-head {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  color: var(--warning);
+}
+
+.term-conflicts-head svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.term-conflicts-head div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.term-conflicts-head strong {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.term-conflicts-head span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.term-conflicts-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.term-conflicts-list li {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.term-conflicts-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.term-conflicts-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.term-conflicts-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.term-conflicts-note p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.term-conflicts-note b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.term-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  min-width: 9.5rem;
+  padding: 0.4rem 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  text-align: left;
+}
+
+.term-option:hover:not(:disabled) {
+  background: var(--surface-alt);
+}
+
+.term-option-selected,
+.term-option-selected:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.term-option-caption {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.term-option-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.term-conflicts-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+
 /* Phones: each lease becomes a stacked card instead of a sideways-scrolling
    table nobody can read. */
 @media (max-width: 720px) {
@@ -3259,6 +3649,24 @@ button,
 
   .lease-table .row-empty td {
     justify-content: center;
+  }
+
+  .lease-table .row-conflicts td::before {
+    content: none;
+  }
+
+  .lease-table .row-conflicts td {
+    display: block;
+  }
+
+  .term-conflicts-list li {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+
+  .term-option {
+    flex: 1 1 8rem;
+    min-width: 0;
   }
 
   .lease-table .cell-stack,

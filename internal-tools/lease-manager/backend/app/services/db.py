@@ -608,6 +608,38 @@ async def update_lease_status(owner_id: str, lease_id: str, status: str) -> None
         )
 
 
+# The terms a lease and each of its co-tenants both carry, and so change together.
+LEASE_TERM_FIELDS = ("rent", "security_deposit", "lease_start", "lease_end")
+
+
+async def update_lease_terms(owner_id: str, lease_id: str, terms: dict, source: str) -> None:
+    """Changes a lease's rent, deposit or dates, and every co-tenant's copy
+    of them with it, so the lease and its tenants can't disagree. `source`
+    says where the new values came from, for the history.
+    """
+    updates = {k: v for k, v in terms.items() if k in LEASE_TERM_FIELDS}
+    if not updates:
+        return
+    before = await _update_lease(owner_id, lease_id, updates)
+    changed = audit.changes(before, {**before, **updates}, updates.keys())
+    if changed:
+        await _record_lease(
+            owner_id, before, "lease.terms_updated", f"Lease terms updated from {source}: {_field_list(changed)}", changed
+        )
+    for tenant_id in before.get("tenant_ids", []):
+        try:
+            await update_tenant(owner_id, tenant_id, updates)
+        except LookupError:
+            continue  # a tenant deleted since; the lease still updates
+
+
+async def set_lease_term_review(owner_id: str, lease_id: str, fields: dict) -> None:
+    """Stores what a signed copy says (signed_terms) and the differences
+    the owner still has to decide on (term_conflicts).
+    """
+    await _update_lease(owner_id, lease_id, {k: fields[k] for k in ("signed_terms", "term_conflicts") if k in fields})
+
+
 async def update_lease_answers(owner_id: str, lease_id: str, answers: dict) -> None:
     """Saves the full lease-review form state for a lease, as a native
     subdocument, so it can be reloaded/re-edited and overlaid on top of the
@@ -817,6 +849,14 @@ async def get_document(owner_id: str, document_id: str) -> dict | None:
 async def set_document_analysis(owner_id: str, document_id: str, analysis: dict) -> None:
     await _db().documents.update_one(
         {"owner_id": _oid(owner_id), "document_id": document_id}, {"$set": {"analysis": analysis}}
+    )
+
+
+async def link_document_to_lease(owner_id: str, document_id: str, lease_id: str, tenant_ids: list[str]) -> None:
+    """Links a filed document to the lease it turned out to belong to."""
+    await _db().documents.update_one(
+        {"owner_id": _oid(owner_id), "document_id": document_id},
+        {"$set": {"lease_id": lease_id, "tenant_ids": list(tenant_ids)}},
     )
 
 

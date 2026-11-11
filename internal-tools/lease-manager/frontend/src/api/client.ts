@@ -196,7 +196,32 @@ export interface Lease {
   lease_start: string;
   lease_end: string;
   notes: string;
+  // What the uploaded signed copy says, and where it disagrees with this
+  // record without the owner having decided yet.
+  signed_terms: SignedLeaseTerms | null;
+  term_conflicts: TermConflict[];
 }
+
+export interface SignedLeaseTerms {
+  tenant_names: string[];
+  lease_start: string;
+  lease_end: string;
+  rent: number | null;
+  security_deposit: number | null;
+  document_id: string;
+  read_at: string;
+}
+
+export interface TermConflict {
+  field: string;
+  label: string;
+  on_file: string;
+  in_document: string;
+  // False for tenant names: those are acknowledged here, changed on the tenant.
+  can_apply: boolean;
+}
+
+export type TermChoice = "document" | "record";
 
 export interface OwnerProfile {
   owner_id: string;
@@ -401,6 +426,12 @@ export const api = {
     request<{ leases_deleted: string[]; removed_from_leases: string[] }>(`/tenants/${tenantId}`, { method: "DELETE" }),
 
   deleteLease: (leaseId: string) => request<{ lease_id: string }>(`/leases/${leaseId}`, { method: "DELETE" }),
+
+  resolveTermConflicts: (leaseId: string, choices: Record<string, TermChoice>) =>
+    request<Lease>(`/leases/${encodeURIComponent(leaseId)}/term-conflicts/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ choices }),
+    }),
 
   generateLease: (payload: {
     property_id: string;

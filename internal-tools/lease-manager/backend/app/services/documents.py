@@ -9,7 +9,10 @@ from app.models import DocumentAnalysisResult
 from app.services import db
 
 MODEL = "openai/gpt-4o"
-MAX_PAGES = 3
+# A lease's parties, term, rent and deposit can run onto page 4 or 5, and
+# text is cheap; page images (a scan) are not, so those stay at three.
+MAX_TEXT_PAGES = 6
+MAX_IMAGE_PAGES = 3
 MIN_USEFUL_TEXT_LENGTH = 40
 
 # See app/agents/specialists.py for why this is needed: pydantic-settings reads
@@ -28,11 +31,11 @@ def _extract_text_and_images(filename: str, content: bytes) -> tuple[str, list[b
     """
     if filename.lower().endswith(".pdf"):
         doc = pymupdf.open(stream=content, filetype="pdf")
-        pages = list(doc)[:MAX_PAGES]
-        text = "\n".join(page.get_text() for page in pages).strip()
+        pages = list(doc)
+        text = "\n".join(page.get_text() for page in pages[:MAX_TEXT_PAGES]).strip()
         if len(text) >= MIN_USEFUL_TEXT_LENGTH:
             return text, []
-        images = [page.get_pixmap(dpi=150).tobytes("png") for page in pages]
+        images = [page.get_pixmap(dpi=150).tobytes("png") for page in pages[:MAX_IMAGE_PAGES]]
         return "", images
 
     return "", [content]
@@ -76,6 +79,14 @@ async def analyze_document(
         "If document_type is signed_lease: extract the primary tenant's full "
         "name into tenant_name exactly as written, so it can be matched "
         "against our tenant records - do not invent a lease id yourself.\n"
+        "If document_type is signed_lease or lease_draft, also fill lease_terms "
+        "from what the agreement itself states: tenant_names (every tenant "
+        "named as a party, full names exactly as written - not the landlord, "
+        "agents, guarantors or other occupants), lease_start and lease_end "
+        "(ISO YYYY-MM-DD; leave lease_end blank for month-to-month), rent (the "
+        "monthly rent, a plain number) and security_deposit (a plain number). "
+        "Leave any term the document doesn't clearly state blank or null - "
+        "never estimate one.\n"
         "Always write summary: one plain sentence saying what the document is "
         "(for a receipt: what was paid, how much and when).\n\n"
     )
@@ -103,12 +114,16 @@ async def analyze_document(
         result.matched_property_id = None
 
     matched_lease_id = None
-    if result.document_type == "signed_lease" and result.tenant_name:
-        lease = await db.find_unsigned_lease_by_tenant_name(
-            owner_id, result.tenant_name, result.matched_property_id
-        )
-        if lease:
-            matched_lease_id = lease["lease_id"]
-            result.matched_property_id = result.matched_property_id or lease["property_id"]
+    if result.document_type == "signed_lease":
+        # Any tenant on the agreement can identify it, not just the first:
+        # the record may list co-tenants in another order.
+        names = [result.tenant_name] if result.tenant_name else []
+        names += (result.lease_terms.tenant_names if result.lease_terms else [])
+        for name in dict.fromkeys(n for n in names if n and n.strip()):
+            lease = await db.find_unsigned_lease_by_tenant_name(owner_id, name, result.matched_property_id)
+            if lease:
+                matched_lease_id = lease["lease_id"]
+                result.matched_property_id = result.matched_property_id or lease["property_id"]
+                break
 
     return result, matched_lease_id

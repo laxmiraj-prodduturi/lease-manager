@@ -1,6 +1,6 @@
 import { DragEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { AgentEvent, api } from "../api/client";
+import { AgentEvent, api, Lease } from "../api/client";
 import {
   Artifact,
   Item,
@@ -12,6 +12,7 @@ import {
   openRuns,
 } from "../lib/agentTranscript";
 import { CheckIcon, FileIcon, PaperclipIcon, SparkleIcon } from "./icons";
+import TermConflicts from "./TermConflicts";
 
 // What can be attached: the server checks the actual bytes too, this just
 // fails fast in the browser.
@@ -112,7 +113,9 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
   const [error, setError] = useState<string | null>(null);
   const [resolving, setResolving] = useState<Set<string>>(new Set());
   const [uploadingLeaseId, setUploadingLeaseId] = useState<string | null>(null);
-  const [uploaded, setUploaded] = useState<Set<string>>(new Set());
+  // The lease as each upload left it, so differences the signed copy turned
+  // up can be settled right there in the chat.
+  const [uploaded, setUploaded] = useState<Map<string, Lease>>(new Map());
   const [pendingCount, setPendingCount] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -296,8 +299,8 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
     setUploadingLeaseId(leaseId);
     setError(null);
     try {
-      await api.uploadSignedLease(leaseId, file);
-      setUploaded((prev) => new Set(prev).add(leaseId));
+      const lease = await api.uploadSignedLease(leaseId, file);
+      setUploaded((prev) => new Map(prev).set(leaseId, lease));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -331,7 +334,7 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
     }
     setInput("");
     setAttachments([]);
-    setUploaded(new Set());
+    setUploaded(new Map());
     setPendingCount(0);
     setSessionId(newSessionId());
   }
@@ -355,9 +358,15 @@ export default function ChatWidget({ onOpenReview, prompt }: ChatWidgetProps) {
         );
       case "upload_signed_lease":
         return uploaded.has(artifact.lease_id!) ? (
-          <div className="agent-chip agent-chip-ok">
-            <CheckIcon size={13} /> Signed lease uploaded
-          </div>
+          <>
+            <div className="agent-chip agent-chip-ok">
+              <CheckIcon size={13} /> Signed lease uploaded
+            </div>
+            <TermConflicts
+              lease={uploaded.get(artifact.lease_id!)!}
+              onResolved={(lease) => setUploaded((prev) => new Map(prev).set(lease.lease_id, lease))}
+            />
+          </>
         ) : (
           <label className="chat-upload">
             {uploadingLeaseId === artifact.lease_id ? "Uploading…" : "Upload signed PDF"}
