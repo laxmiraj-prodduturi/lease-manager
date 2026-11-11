@@ -117,17 +117,51 @@ export interface PendingAgentAction {
   created_at: string;
 }
 
+export type PolicyType = "landlord" | "renters" | "umbrella" | "flood" | "earthquake" | "other";
+
+export interface InsuranceIssue {
+  kind: string;
+  label: string;
+  detail: string;
+  options: { id: string; label: string }[];
+  other_insurance_id: string;
+}
+
 export interface InsuranceRecord {
   insurance_id: string;
   property_id: string;
   provider: string;
   policy_number: string;
+  // The headline limit: dwelling for the owner's policy, liability for a renter's.
   coverage_amount: number;
   effective_date: string;
   expiration_date: string;
   storage_uri: string;
   uploaded_date: string;
+  policy_type: PolicyType;
+  // "replaced" once a newer policy took its place.
+  status: "active" | "replaced";
+  named_insured: string[];
+  additional_insured: string[];
+  insured_address: string;
+  premium: number | null;
+  deductible: number | null;
+  dwelling_coverage: number | null;
+  liability_coverage: number | null;
+  personal_property_coverage: number | null;
+  loss_of_rent_coverage: number | null;
+  // A renter's policy: whose it is.
+  tenant_id: string;
+  lease_id: string;
+  document_id: string;
+  // Earlier terms of this policy, newest first.
+  history: Partial<InsuranceRecord>[];
+  issues: InsuranceIssue[];
 }
+
+// What uploading a policy did: added it, renewed the one on record, filled
+// in an identical copy, or found an earlier term to decide about.
+export type PolicyAction = "add" | "renew" | "refresh" | "older";
 
 export type FieldType = "text" | "date" | "currency" | "number" | "choice" | "checkbox";
 
@@ -357,6 +391,21 @@ export const api = {
 
   getPropertyInsurance: (propertyId: string) =>
     request<InsuranceRecord[]>(`/properties/${propertyId}/insurance`),
+
+  uploadInsurance: (propertyId: string, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return upload<{ action: PolicyAction; record: InsuranceRecord }>(
+      `/properties/${encodeURIComponent(propertyId)}/insurance`,
+      formData
+    );
+  },
+
+  resolveInsurance: (propertyId: string, insuranceId: string, choices: Record<string, string>) =>
+    request<InsuranceRecord>(
+      `/properties/${encodeURIComponent(propertyId)}/insurance/${encodeURIComponent(insuranceId)}/resolve`,
+      { method: "POST", body: JSON.stringify({ choices }) }
+    ),
 
   getAuditEntries: (filter: {
     propertyId?: string;

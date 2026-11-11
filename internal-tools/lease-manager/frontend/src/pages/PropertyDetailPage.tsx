@@ -4,6 +4,8 @@ import ReminderList from "../components/ReminderList";
 import DocumentList from "../components/DocumentList";
 import ActivityLog from "../components/ActivityLog";
 import LeaseTable from "../components/LeaseTable";
+import InsurancePanel from "../components/InsurancePanel";
+import { currentPolicy, isExpired } from "../lib/insurance";
 import { StatusBadge } from "../components/StatusBadge";
 import { STATUS_RANK, buildLeaseRows, initials } from "../lib/leaseRows";
 import { avatarTint, PropertyCover, Skeleton, TermBar } from "../components/ui";
@@ -248,7 +250,8 @@ export default function PropertyDetailPage({
   const depositsHeld = property.deposits_held;
   const leaseEndsIn = leaseState?.leaseEnd ? daysUntil(leaseState.leaseEnd) : null;
   const cityLine = [property.city, property.state, property.postal_code].filter(Boolean).join(", ");
-  const coverage = insurance[0];
+  const coverage = currentPolicy(insurance);
+  const coverageExpired = coverage ? isExpired(coverage) : false;
 
   const facts: { icon: JSX.Element; label: string; value: string }[] = [
     { icon: <MapPinIcon size={15} />, label: "County", value: property.county || "Not on file" },
@@ -477,8 +480,10 @@ export default function PropertyDetailPage({
                     {coverage.coverage_amount ? money(coverage.coverage_amount) : "—"}
                     <span> coverage</span>
                   </span>
-                  <span className="cell-sub">
-                    {coverage.expiration_date ? `Expires ${formatDate(coverage.expiration_date)}` : "No expiry on file"}
+                  <span className={coverageExpired ? "insurance-expired" : "cell-sub"}>
+                    {coverage.expiration_date
+                      ? `${coverageExpired ? "Expired" : "Expires"} ${formatDate(coverage.expiration_date)}`
+                      : "No expiry on file"}
                   </span>
                 </div>
               ) : (
@@ -610,43 +615,7 @@ export default function PropertyDetailPage({
       )}
 
       {tab === "insurance" && (
-        <div className="card">
-          {insurance.length === 0 ? (
-            <div className="empty-state">
-              <span className="empty-state-icon">
-                <ShieldIcon />
-              </span>
-              No insurance on file for this property yet.
-            </div>
-          ) : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Provider</th>
-                    <th>Policy number</th>
-                    <th>Coverage</th>
-                    <th>Effective</th>
-                    <th>Expires</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {insurance.map((r) => (
-                    <tr key={r.insurance_id}>
-                      <td className="cell-primary">{r.provider || "—"}</td>
-                      <td>{r.policy_number || "—"}</td>
-                      <td>
-                        {r.coverage_amount ? money(r.coverage_amount) : "—"}
-                      </td>
-                      <td className="cell-muted">{r.effective_date ? formatDate(r.effective_date) : "—"}</td>
-                      <td className="cell-muted">{r.expiration_date ? formatDate(r.expiration_date) : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <InsurancePanel propertyId={propertyId} records={insurance} tenants={tenants} onChanged={loadAll} />
       )}
 
       {tab === "documents" && (

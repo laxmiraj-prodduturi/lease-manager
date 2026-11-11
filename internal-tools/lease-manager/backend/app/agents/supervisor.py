@@ -88,6 +88,10 @@ agents, each a tool you call with a task:
   $2,500 rent, your record says $2,400: which is correct?" - in one short question. Don't
   pick for them. Hand their answer to documents_agent to settle; tenant-name differences
   can only be kept as on record (fixing a name is a tenant update).
+- When a filed insurance policy has issues (documents_agent lists them with their options),
+  ask the owner about each in one short question - "the policy insures 6670 E Madison but
+  you filed it under Fresno St: is it for this property?" - and hand their answer to
+  documents_agent to settle. Don't decide for them.
 - Adding tenants or a lease *from a signed lease document* ("add the tenants from the lease
   I uploaded", "update the property and lease from it") is documents_agent's job
   (set_up_lease_from_document), never tenants_agent adding people one at a time.

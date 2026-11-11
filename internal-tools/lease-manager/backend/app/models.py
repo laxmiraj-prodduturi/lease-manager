@@ -195,16 +195,87 @@ class LeaseGenerateRequest(BaseModel):
     security_deposit: Optional[float] = None
 
 
+# landlord: the owner's dwelling / landlord (DP-3) policy on the property.
+# renters: a tenant's renter's (HO-4) policy, linked to their lease.
+PolicyType = Literal["landlord", "renters", "umbrella", "flood", "earthquake", "other"]
+
+
+class InsuranceTerms(BaseModel):
+    """What an insurance policy or declarations page states. Blank / None
+    means the document didn't say, never zero or nobody.
+    """
+
+    policy_type: PolicyType = "other"
+    provider: str = ""
+    policy_number: str = ""
+    named_insured: list[str] = []
+    # Additional insureds / interests - a renter's policy is meant to name
+    # the landlord here (lease paragraph 30C).
+    additional_insured: list[str] = []
+    insured_address: str = ""
+    effective_date: str = ""
+    expiration_date: str = ""
+    premium: Optional[float] = None
+    deductible: Optional[float] = None
+    dwelling_coverage: Optional[float] = None
+    liability_coverage: Optional[float] = None
+    personal_property_coverage: Optional[float] = None
+    loss_of_rent_coverage: Optional[float] = None
+
+
+class InsuranceIssueOption(BaseModel):
+    id: str
+    label: str
+
+
+class InsuranceIssue(BaseModel):
+    """Something about a filed policy the owner has to decide or confirm
+    (app/services/insurance.py) - nothing is changed for it until they do.
+    """
+
+    kind: str
+    label: str
+    detail: str
+    options: list[InsuranceIssueOption]
+    other_insurance_id: str = ""
+
+
 class InsuranceRecord(BaseModel):
     insurance_id: str
     property_id: str
     provider: str
     policy_number: str
+    # The headline limit (dwelling, else liability, else contents), kept
+    # for records filed before the coverages were read separately.
     coverage_amount: float = 0
     effective_date: str = ""
     expiration_date: str = ""
     storage_uri: str = ""
     uploaded_date: str = ""
+    policy_type: PolicyType = "landlord"
+    # "replaced" once a newer policy took its place; reminders skip it.
+    status: Literal["active", "replaced"] = "active"
+    named_insured: list[str] = []
+    additional_insured: list[str] = []
+    insured_address: str = ""
+    premium: Optional[float] = None
+    deductible: Optional[float] = None
+    dwelling_coverage: Optional[float] = None
+    liability_coverage: Optional[float] = None
+    personal_property_coverage: Optional[float] = None
+    loss_of_rent_coverage: Optional[float] = None
+    # renters only: whose policy it is.
+    tenant_id: str = ""
+    lease_id: str = ""
+    document_id: str = ""
+    # Earlier terms of this policy, newest first, as each renewal replaced them.
+    history: list[dict] = []
+    issues: list[InsuranceIssue] = []
+
+
+class InsuranceResolution(BaseModel):
+    # issue kind -> the chosen option id
+    choices: dict[str, str]
 
 
 class DocumentAnalysisResult(BaseModel):
@@ -213,11 +284,15 @@ class DocumentAnalysisResult(BaseModel):
     document_type: DocumentType
     matched_property_id: Optional[str] = None
     tenant_name: Optional[str] = None
+    # Flat insurance fields read by analyses made before insurance_terms;
+    # new reads fill insurance_terms instead.
     provider: str = ""
     policy_number: str = ""
     coverage_amount: float = 0
     effective_date: str = ""
     expiration_date: str = ""
+    # insurance only.
+    insurance_terms: Optional[InsuranceTerms] = None
     # signed_lease / lease_draft only.
     lease_terms: Optional[LeaseTerms] = None
     summary: str

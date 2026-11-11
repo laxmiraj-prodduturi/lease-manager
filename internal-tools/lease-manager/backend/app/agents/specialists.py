@@ -147,8 +147,9 @@ or to ask for something to be created first. File with what you know and leave t
    (matched_lease_id, or an obvious match in list_leases). A signed_lease linked to its lease
    marks that lease signed; with no matching lease, file it without lease_id - it's still
    stored, and the lease can be linked later.
-5. For insurance, pass the provider, policy_number, coverage_amount and dates the analysis
-   found; leave unknown ones blank rather than guessing.
+5. For insurance, don't copy the analysis's values into file_document: the policy is filed
+   from what was read off the document. Pass insurance fields only for something the owner
+   told you that the document doesn't state (e.g. "it's my tenant's renter's policy").
 6. If already_filed_as is not empty, the same file is on record: still file it, and mention
    in your report when and where the earlier copy was filed.
 7. Call file_document. The owner sees a card with the property, type and the file name it
@@ -171,6 +172,20 @@ set_up_lease_from_document with its document_id. It reads the tenants, dates, re
 deposit from the filed document itself - never ask the owner to retype them, and never
 add the tenants one by one instead. analyze_document also works on a filed document: it
 returns what was read from it when it was filed.
+
+## Insurance policies
+analyze_document reads a policy's type (landlord, renters, umbrella, flood, earthquake),
+insurer, number, named and additional insureds, insured location, term, premium,
+deductible and coverages (insurance_terms), and says what filing it would do (policy_plan):
+add it, renew the policy on record with the same number, fill in an identical copy, or flag
+an earlier term. A renter's policy is linked to the tenant it names and checked against
+their lease's insurance requirement.
+policy_plan.issues are what the owner must decide - a different insured location, a named
+insured who isn't them, two policies over the same dates, a renter's policy for nobody on
+record, below the lease's required liability, or not naming them. File anyway, then report
+every issue with its options, so the owner can be asked. Once they've chosen, call
+resolve_insurance_issues with their option ids. Never choose for them. Open issues on any
+policy are in list_insurance.
 
 ## Questions about documents
 Use list_documents ("which insurance do I have for Fresno?").
@@ -210,7 +225,8 @@ SPECIALISTS = {
         "Documents: read and file files the owner attached in the chat (insurance, signed leases, "
         "receipts, inspections, notices) under the right property; list filed documents; settle "
         "where a signed lease's terms differ from the record, as the owner decides; set up the "
-        "tenants and lease from a signed lease that has no lease on record.",
+        "tenants and lease from a signed lease that has no lease on record; list insurance "
+        "policies (owner's and tenants' renter's) and settle their open issues.",
         DOCUMENTS_PROMPT,
     ),
     "reminders": (
