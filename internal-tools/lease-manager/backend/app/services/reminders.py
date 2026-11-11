@@ -22,10 +22,11 @@ from zoneinfo import ZoneInfo
 from pymongo import ASCENDING
 
 from app.config import settings
-from app.services import db
+from app.services import db, insurance
 
 LEASE_ENDING_DAYS = (90, 60, 30)
 INSURANCE_EXPIRING_DAYS = (60, 30, 7)
+RENTERS_EXPIRING_DAYS = (30, 7)
 SIGNATURE_STALE_DAYS = 7
 DRAFT_STALE_DAYS = 14
 MOVE_IN_DAYS = 7
@@ -35,6 +36,8 @@ RULES = {
     "lease_ending": "Lease ending",
     "insurance_expiring": "Insurance expiring",
     "insurance_missing": "No insurance on file",
+    "renters_insurance_missing": "No renter's insurance",
+    "renters_insurance_expiring": "Renter's insurance expiring",
     "signature_pending": "Waiting on signatures",
     "draft_stale": "Draft lease not finished",
     "move_in_balance": "Move-in money due",
@@ -96,7 +99,14 @@ def _in_days(days_left: int) -> str:
     return f"in {days_left} day{'s' if days_left != 1 else ''}"
 
 
-def due_reminders(properties: list[dict], tenants: list[dict], leases: list[dict], policies: list[dict], on: date) -> list[Due]:
+def due_reminders(
+    properties: list[dict],
+    tenants: list[dict],
+    leases: list[dict],
+    policies: list[dict],
+    on: date,
+    requirements: dict[str, tuple[bool, float]] | None = None,
+) -> list[Due]:
     """Every rule's reminders that are due on `on`, from the owner's records."""
     address = {p["property_id"]: p.get("street") or p.get("address", "") for p in properties}
     tenant_by_id = {t["tenant_id"]: t for t in tenants}
@@ -203,9 +213,13 @@ def due_reminders(properties: list[dict], tenants: list[dict], leases: list[dict
                 )
 
     # --- insurance --------------------------------------------------------
+    # The owner's own policy on each property. Records from before policy
+    # types were read are the owner's; a replaced policy is superseded.
+    in_force = [p for p in policies if p.get("status", "active") != "replaced"]
+    owners_policies = [p for p in in_force if p.get("policy_type", "landlord") == "landlord"]
     occupied = {t["property_id"] for t in tenants if t.get("status") == "active"}
     latest: dict[str, dict] = {}
-    for policy in policies:
+    for policy in owners_policies:
         pid = policy.get("property_id")
         current = latest.get(pid)
         if current is None or (_date(policy.get("expiration_date")) or date.min) > (_date(current.get("expiration_date")) or date.min):
@@ -253,6 +267,55 @@ def due_reminders(properties: list[dict], tenants: list[dict], leases: list[dict
                     f"{'expired' if expired else 'expires'} {expires.isoformat()}. File the renewal when it arrives.",
                     expires.isoformat(),
                     property_ids=[pid],
+                )
+            )
+
+    # --- renter's insurance (lease paragraph 30C) ----------------------------
+    # Only for a lease that requires it (requirements: lease_id -> (required,
+    # minimum)), once it's signed and running or about to start.
+    renters = [p for p in in_force if p.get("policy_type") == "renters"]
+    for lease in leases:
+        required, minimum = (requirements or {}).get(lease["lease_id"], (False, 0))
+        start, end = _date(lease.get("lease_start")), _date(lease.get("lease_end"))
+        if not required or lease.get("status") != "signed" or (end and end < on) or (start and (start - on).days > MOVE_IN_DAYS):
+            continue
+        pid = lease.get("property_id")
+        where = address.get(pid, "a deleted property")
+        tenant_ids = lease.get("tenant_ids", [])
+        base = {"property_ids": [pid], "lease_id": lease["lease_id"], "tenant_ids": tenant_ids}
+        theirs = [p for p in renters if p.get("lease_id") == lease["lease_id"] or p.get("tenant_id") in tenant_ids]
+        if not theirs:
+            amount = f" of at least ${minimum:,.0f}" if minimum else ""
+            due.append(
+                Due(
+                    "renters_insurance_missing",
+                    lease["lease_id"],
+                    "none",
+                    f"No renter's insurance on file for {names(lease)} at {where}",
+                    f"The lease requires tenant liability insurance{amount} naming you. Ask for a copy and attach it "
+                    "in the chat, or upload it on the property's Insurance tab.",
+                    **base,
+                )
+            )
+            continue
+        policy = max(theirs, key=lambda p: _date(p.get("expiration_date")) or date.min)
+        expires = _date(policy.get("expiration_date"))
+        if expires is None:
+            continue
+        days_left = (expires - on).days
+        milestone = _milestone(days_left, RENTERS_EXPIRING_DAYS)
+        if milestone:
+            expired = days_left < 0
+            due.append(
+                Due(
+                    "renters_insurance_expiring",
+                    policy["insurance_id"],
+                    milestone,
+                    f"{names(lease)}'s renter's insurance {'expired' if expired else 'expires'} {_in_days(days_left)}",
+                    f"{policy.get('provider') or 'The policy'} {policy.get('policy_number', '')} "
+                    f"{'expired' if expired else 'expires'} {expires.isoformat()}. Ask for the renewal.",
+                    expires.isoformat(),
+                    **base,
                 )
             )
     return due
@@ -311,7 +374,9 @@ async def refresh(owner_id: str, on: date | None = None) -> dict:
     tenants = await store.tenants.find({"owner_id": oid}).to_list(length=None)
     leases = await store.leases.find({"owner_id": oid}).to_list(length=None)
     policies = await store.insurance_records.find({"owner_id": oid}).to_list(length=None)
-    due = {d.key: d for d in due_reminders(properties, tenants, leases, policies, on)}
+    template = await db.get_standard_template(owner_id)
+    requirements = {l["lease_id"]: insurance.renters_requirement(template, l) for l in leases}
+    due = {d.key: d for d in due_reminders(properties, tenants, leases, policies, on, requirements)}
 
     now = datetime.now(timezone.utc)
     created = 0

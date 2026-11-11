@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.agents.registry import Approval, Effect, ToolCtx, tool
-from app.services import db, document_filing, lease_terms
+from app.services import db, document_filing, insurance, lease_terms
 
 AGENT = "documents"
 
@@ -60,22 +60,31 @@ class FileDocumentArgs(BaseModel):
         "just stored.",
     )
     summary: str = Field(default="", description="One sentence saying what the document is.")
-    provider: str = Field(default="", description="insurance only: the insurer.")
-    policy_number: str = Field(default="", description="insurance only.")
-    coverage_amount: float = Field(default=0, ge=0, description="insurance only: dwelling/liability coverage in dollars.")
-    effective_date: str = Field(default="", description="insurance only: YYYY-MM-DD.")
-    expiration_date: str = Field(default="", description="insurance only: YYYY-MM-DD.")
+    # The policy's terms come from the document itself (analyze_document).
+    # These are only for what the owner told you and the document doesn't
+    # state; they never override what was read.
+    policy_type: Optional[Literal["landlord", "renters", "umbrella", "flood", "earthquake", "other"]] = Field(
+        default=None, description="insurance only, and only if the owner said and the analysis didn't."
+    )
+    provider: str = Field(default="", description="insurance only: the insurer, only if the owner said.")
+    policy_number: str = Field(default="", description="insurance only, only if the owner said.")
+    coverage_amount: float = Field(default=0, ge=0, description="insurance only: the main limit in dollars, only if the owner said.")
+    effective_date: str = Field(default="", description="insurance only: YYYY-MM-DD, only if the owner said.")
+    expiration_date: str = Field(default="", description="insurance only: YYYY-MM-DD, only if the owner said.")
 
     def details(self) -> dict:
         if self.document_type != "insurance":
             return {}
-        return {
+        supplied = {
             "provider": self.provider,
             "policy_number": self.policy_number,
-            "coverage_amount": self.coverage_amount,
             "effective_date": self.effective_date,
             "expiration_date": self.expiration_date,
+            "dwelling_coverage": self.coverage_amount or None,
         }
+        if self.policy_type:
+            supplied["policy_type"] = self.policy_type
+        return supplied
 
 
 @tool(agent=AGENT, args=DocumentRef)
@@ -107,6 +116,38 @@ async def list_documents(ctx: ToolCtx, args: ListDocumentsArgs) -> list[dict]:
     return [{k: d.get(k) for k in keep} for d in docs]
 
 
+def _policy_lines(terms: dict) -> dict:
+    """A policy's terms as card lines, leaving out what it doesn't state."""
+    lines: dict = {"Policy type": insurance.POLICY_TYPE_LABELS.get(terms.get("policy_type"), "Other")}
+    for field in ("provider", "policy_number", "named_insured", "additional_insured", "insured_address"):
+        value = terms.get(field)
+        if value:
+            lines[insurance.FIELD_LABELS[field]] = ", ".join(value) if isinstance(value, list) else value
+    if terms.get("effective_date") or terms.get("expiration_date"):
+        lines["Period"] = f"{terms.get('effective_date') or '?'} → {terms.get('expiration_date') or '?'}"
+    for field in insurance.MONEY_FIELDS:
+        if terms.get(field):
+            lines[insurance.FIELD_LABELS[field]] = f"${terms[field]:,.0f}"
+    return lines
+
+
+async def _policy_effect(ctx: ToolCtx, planned: dict) -> str:
+    action = planned["action"]
+    if action == "add":
+        effect = "Adds this policy to the property"
+    elif action == "renew":
+        effect = "Renews the policy on record (the old term is kept in its history)"
+    elif action == "refresh":
+        effect = "Same policy and term as on record: fills in anything the record is missing"
+    else:
+        effect = "An earlier term than on record: the record is unchanged until you choose"
+    if planned.get("tenant_id"):
+        tenant = (await db.get_tenants_by_ids(ctx.owner_id, [planned["tenant_id"]]) or [None])[0]
+        if tenant:
+            effect += f"; linked to {tenant['name']}'s lease"
+    return effect
+
+
 async def _file_card(ctx: ToolCtx, args: FileDocumentArgs) -> tuple[str, dict]:
     kind = args.document_type.replace("_", " ")
     card: dict = {}
@@ -135,14 +176,15 @@ async def _file_card(ctx: ToolCtx, args: FileDocumentArgs) -> tuple[str, dict]:
                         f"{c['label']}: {c['on_file']} on file, {c['in_document']} in the document" for c in differences
                     )
                     card["Record"] = "Not changed where they differ - you'll choose which is right"
-    for label, value in (
-        ("Insurer", args.provider),
-        ("Policy", args.policy_number),
-        ("Coverage", f"${args.coverage_amount:,.0f}" if args.coverage_amount else ""),
-        ("Period", f"{args.effective_date} → {args.expiration_date}" if args.effective_date else ""),
-    ):
-        if args.document_type == "insurance" and value:
-            card[label] = value
+    if args.document_type == "insurance" and prop:
+        preview = await document_filing.policy_preview(
+            ctx.owner_id, prop["property_id"], {**((doc or {}).get("analysis") or {}), "document_type": "insurance"}, args.details()
+        )
+        if preview:
+            card.update(_policy_lines(preview["insurance_terms"]))
+            card["Effect"] = await _policy_effect(ctx, preview["policy_plan"])
+            if preview["policy_plan"]["issues"]:
+                card["Needs your decision"] = "; ".join(i["label"] for i in preview["policy_plan"]["issues"])
     if args.summary:
         card["About"] = args.summary
     if doc and doc.get("status") == "staged":
@@ -182,7 +224,7 @@ async def file_document(ctx: ToolCtx, args: FileDocumentArgs) -> dict:
     )
     keep = (
         "document_id", "document_type", "property_id", "lease_id", "file_name", "insurance_id",
-        "lease_terms", "no_lease_on_record", "notes",
+        "insurance", "lease_terms", "no_lease_on_record", "notes",
     )
     return {k: filed.get(k) for k in keep if k in filed}
 
@@ -270,3 +312,66 @@ async def resolve_lease_differences(ctx: ToolCtx, args: ResolveDifferencesArgs) 
         return {"error": str(e)}
     keep = ("lease_id", "rent", "security_deposit", "lease_start", "lease_end", "term_conflicts")
     return {k: lease.get(k) for k in keep}
+
+
+class ListInsuranceArgs(BaseModel):
+    property_id: Optional[str] = Field(default=None, description="Only this property's policies, if given.")
+
+
+@tool(agent=AGENT, args=ListInsuranceArgs, shared_with=("reminders",))
+async def list_insurance(ctx: ToolCtx, args: ListInsuranceArgs) -> list[dict]:
+    """Lists insurance policies on record (the owner's and tenants' renter's
+    policies) with their type, insurer, number, term, coverages, whose they
+    are, whether they've been replaced, and any open issues waiting on the
+    owner (issues, each with its kind and the options to choose from).
+    """
+    records = await db.list_insurance_records(ctx.owner_id, args.property_id)
+    drop = ("storage_uri", "history", "pending_terms", "document_id")
+    return [{k: v for k, v in r.items() if k not in drop} for r in records]
+
+
+class InsuranceChoice(BaseModel):
+    kind: str = Field(description="The issue's kind, from list_insurance or file_document's result.")
+    option: str = Field(description="The id of the option the owner chose, exactly as listed for that issue.")
+
+
+class ResolveInsuranceArgs(BaseModel):
+    insurance_id: str = Field(description="The policy's insurance_id.")
+    choices: list[InsuranceChoice] = Field(description="The owner's decision for each issue they settled.")
+
+
+async def _resolve_insurance_card(ctx: ToolCtx, args: ResolveInsuranceArgs) -> tuple[str, dict]:
+    record = await db.get_insurance_record(ctx.owner_id, args.insurance_id)
+    if record is None:
+        return "Settle insurance issues", {"Problem": f"No policy {args.insurance_id}"}
+    card: dict = {"Policy": f"{record.get('provider') or 'Policy'} {record.get('policy_number', '')}".strip()}
+    issues = {i["kind"]: i for i in record.get("issues") or []}
+    for choice in args.choices:
+        issue = issues.get(choice.kind)
+        if issue is None:
+            card[choice.kind] = "No open issue"
+            continue
+        option = next((o["label"] for o in issue["options"] if o["id"] == choice.option), None)
+        card[issue["label"]] = option or f"Not an option: {choice.option}"
+    return "Settle insurance issues", card
+
+
+@tool(
+    agent=AGENT,
+    args=ResolveInsuranceArgs,
+    effect=Effect.WRITE,
+    approval=Approval.REQUIRED,
+    summarize=_resolve_insurance_card,
+)
+async def resolve_insurance_issues(ctx: ToolCtx, args: ResolveInsuranceArgs) -> dict:
+    """Settles a policy's open issues the way the owner decided - an option
+    id per issue kind (e.g. overlap: replace_other, older_document:
+    keep_record, tenant_unmatched: tenant:<tenant_id>). Only use choices the
+    owner made - never decide for them. Needs the owner's approval.
+    """
+    try:
+        record = await insurance.resolve(ctx.owner_id, args.insurance_id, {c.kind: c.option for c in args.choices})
+    except (LookupError, ValueError) as e:
+        return {"error": str(e)}
+    keep = ("insurance_id", "policy_type", "status", "tenant_id", "lease_id", "expiration_date", "issues")
+    return {k: record.get(k) for k in keep}

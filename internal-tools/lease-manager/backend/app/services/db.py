@@ -696,7 +696,12 @@ async def add_insurance_record(
     effective_date: str,
     expiration_date: str,
     storage_uri: str,
+    **extra,
 ) -> dict:
+    """`extra` carries the rest of what a policy states (policy_type,
+    coverages, named insureds, tenant_id for a renter's policy, ...) - see
+    app/services/insurance.py, which is what fills it.
+    """
     row = {
         "insurance_id": _new_id("ins"),
         "property_id": property_id,
@@ -707,6 +712,8 @@ async def add_insurance_record(
         "expiration_date": expiration_date,
         "storage_uri": storage_uri,
         "uploaded_date": date.today().isoformat(),
+        "status": "active",
+        **extra,
     }
     await _db().insurance_records.insert_one({**row, "owner_id": _oid(owner_id)})
     await audit.record(
@@ -714,9 +721,40 @@ async def add_insurance_record(
         "insurance.added",
         f"Insurance added: {provider} policy {policy_number} · {_money(coverage_amount)} coverage",
         property_ids=[property_id],
+        tenant_ids=[row["tenant_id"]] if row.get("tenant_id") else None,
         details=row,
     )
     return row
+
+
+async def get_insurance_record(owner_id: str, insurance_id: str) -> dict | None:
+    return _strip(await _db().insurance_records.find_one({"owner_id": _oid(owner_id), "insurance_id": insurance_id}))
+
+
+async def update_insurance_record(owner_id: str, insurance_id: str, fields: dict, summary: str) -> dict:
+    """Changes a policy record (a renewal, a resolved issue, being replaced)
+    and records what changed. Raises LookupError if it isn't this owner's.
+    """
+    before = await _db().insurance_records.find_one_and_update(
+        {"owner_id": _oid(owner_id), "insurance_id": insurance_id},
+        {"$set": fields},
+        return_document=ReturnDocument.BEFORE,
+    )
+    if before is None:
+        raise LookupError(f"No insurance record {insurance_id}")
+    after = {**before, **fields}
+    # Issues and history are bookkeeping; the entry is about the policy's terms.
+    changed = audit.changes(before, after, [k for k in fields if k not in ("issues", "history")])
+    if changed:
+        await audit.record(
+            owner_id,
+            "insurance.updated",
+            f"{summary}: {_field_list(changed)}",
+            property_ids=[before["property_id"]],
+            tenant_ids=[after["tenant_id"]] if after.get("tenant_id") else None,
+            details=changed,
+        )
+    return _strip(after)
 
 
 # ---------------------------------------------------------------------------

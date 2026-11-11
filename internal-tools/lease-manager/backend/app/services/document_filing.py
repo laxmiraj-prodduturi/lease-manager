@@ -15,7 +15,7 @@ shown on the approval card is exactly the name the file gets.
 import hashlib
 from datetime import datetime, timezone
 
-from app.services import db, documents, lease_terms, storage
+from app.services import db, documents, insurance, lease_terms, storage
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 # What a file is, from its first bytes - never from its name or the
@@ -151,6 +151,32 @@ async def lease_preview(owner_id: str, lease_id: str | None, terms: dict | None)
     return {"would_fill_in": fill, "differences_from_lease": conflicts}
 
 
+def _shown(analysis: dict) -> dict:
+    """An analysis as the assistant may see it: the terms read off the
+    document only as their validated values, never the raw text.
+    """
+    shown = dict(analysis)
+    if shown.get("lease_terms"):
+        shown["lease_terms"] = lease_terms.clean(shown["lease_terms"])
+    if shown.get("insurance_terms"):
+        shown["insurance_terms"] = insurance.clean(shown["insurance_terms"])
+    return shown
+
+
+async def policy_preview(owner_id: str, property_id: str | None, analysis: dict | None, details: dict | None = None) -> dict:
+    """What filing an insurance document at this property would do: add a
+    policy, renew the one on record, or what the owner will need to decide.
+    """
+    if not property_id or property_id == UNASSIGNED or (analysis or {}).get("document_type", "insurance") != "insurance":
+        return {}
+    terms = insurance.terms_from_analysis(analysis, details)
+    try:
+        planned = await insurance.preview(owner_id, property_id, terms)
+    except LookupError:
+        return {}
+    return {"insurance_terms": terms, "policy_plan": planned}
+
+
 async def analyze(owner_id: str, document_id: str, session_id: str | None = None) -> dict:
     """Reads a staged upload: what it is, which property/lease it matches,
     the details it carries, and whether the same file is already filed.
@@ -159,13 +185,10 @@ async def analyze(owner_id: str, document_id: str, session_id: str | None = None
     """
     filed = await db.get_document(owner_id, document_id)
     if filed is not None and filed.get("status") == "filed":
-        analysis = filed.get("analysis") or {}
-        if analysis.get("lease_terms"):
-            analysis = {**analysis, "lease_terms": lease_terms.clean(analysis["lease_terms"])}
         return {
             "document_id": document_id,
             "original_filename": filed.get("original_filename"),
-            **analysis,
+            **_shown(filed.get("analysis") or {}),
             "filed_as": {
                 "file_name": filed.get("file_name"),
                 "document_type": filed.get("document_type"),
@@ -184,8 +207,9 @@ async def analyze(owner_id: str, document_id: str, session_id: str | None = None
     return {
         "document_id": document_id,
         "original_filename": doc["original_filename"],
-        **analysis,
+        **_shown(analysis),
         **(await lease_preview(owner_id, matched_lease_id, analysis.get("lease_terms"))),
+        **(await policy_preview(owner_id, analysis.get("matched_property_id"), analysis)),
         "already_filed_as": [
             {"file_name": d.get("file_name"), "property_id": d.get("property_id"), "filed_at": d.get("filed_at")}
             for d in duplicates
@@ -210,9 +234,10 @@ async def file_staged(
     "other", an unknown or missing property as "unassigned", and a lease
     link that doesn't check out is simply left off. Only a link that does
     check out has an effect - an insurance record for a policy at a real
-    property, or the linked lease marked signed for a signed lease (with
-    the terms its analysis read off it applied - see lease_terms.py). What
-    was left off is reported in the result's "notes".
+    property (added, renewed or flagged - see insurance.py), or the linked
+    lease marked signed for a signed lease (with the terms its analysis
+    read off it applied - see lease_terms.py). What was left off is
+    reported in the result's "notes".
     """
     doc = await staged(owner_id, document_id, session_id)
     notes: list[str] = []
@@ -235,17 +260,11 @@ async def file_staged(
 
     record: dict = {}
     if document_type == "insurance" and property_id != UNASSIGNED:
-        insurance = await db.add_insurance_record(
-            owner_id,
-            property_id,
-            details.get("provider", ""),
-            details.get("policy_number", ""),
-            float(details.get("coverage_amount") or 0),
-            details.get("effective_date", ""),
-            details.get("expiration_date", ""),
-            uri,
-        )
-        record = {"insurance_id": insurance["insurance_id"]}
+        # From what was read off the document; the owner's own word (details)
+        # only fills what it didn't state.
+        terms = insurance.terms_from_analysis(doc.get("analysis"), details)
+        filed_policy = await insurance.file_policy(owner_id, property_id, terms, document_id=document_id, storage_uri=uri)
+        record = {"insurance_id": filed_policy["insurance_id"], "insurance": filed_policy}
     elif document_type == "signed_lease" and lease is not None:
         await db.update_lease_signed(owner_id, lease_id, uri)
         terms = (doc.get("analysis") or {}).get("lease_terms")

@@ -3876,6 +3876,191 @@ button,
   letter-spacing: 0;
 }
 
+.insurance-expired {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+/* Insurance tab: one card per policy, newest in force first. */
+.insurance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.insurance-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.insurance-panel-bar p {
+  margin: 0;
+}
+
+/* A <label> wrapping the file input, styled as the primary button. */
+.insurance-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: var(--shadow-sm);
+}
+
+.insurance-upload:hover {
+  background: var(--accent-hover);
+}
+
+.insurance-upload.is-busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.insurance-notice {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.policy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.policy-card {
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.policy-card-past {
+  background: var(--surface-alt);
+}
+
+.policy-card-past .policy-provider,
+.policy-card-past .policy-coverages dd {
+  color: var(--text-muted);
+}
+
+.policy-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.policy-type {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+}
+
+.policy-provider {
+  font-size: 1rem;
+}
+
+.policy-card-term {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.policy-state {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+}
+
+.policy-state-active {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.policy-state-expired {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.policy-state-replaced {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.policy-coverages,
+.policy-parties {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.6rem 1rem;
+}
+
+.policy-parties {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.policy-coverages dt,
+.policy-parties dt {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.policy-coverages dd,
+.policy-parties dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.9rem;
+}
+
+.policy-coverages dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.policy-headline {
+  margin: 0;
+  font-weight: 600;
+}
+
+.policy-issues li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.policy-history ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .policy-issues li {
+    grid-template-columns: 1fr;
+  }
+
+  .policy-card-term {
+    align-items: flex-start;
+  }
+}
+
 /* Tenant cards */
 
 .tenant-grid {

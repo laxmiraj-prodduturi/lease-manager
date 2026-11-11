@@ -97,6 +97,9 @@ async def signed_lease(owner, property_id, end: date):
     )
     lease = await db.create_lease(owner, property_id, [jane["tenant_id"]], "t", 2000, "2025-11-01", end.isoformat())
     await db.update_lease_status(owner, lease["lease_id"], "signed")
+    # Without paragraph 30C, so only the lease's own reminders come due
+    # (renter's insurance has its own tests).
+    await db.update_lease_answers(owner, lease["lease_id"], {"liability_insurance_required": False})
     await db.add_insurance_record(owner, property_id, "State Farm", "9", 1, "2026-01-01", "2027-06-01", "")
     return jane, lease
 

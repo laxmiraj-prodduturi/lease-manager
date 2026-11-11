@@ -35,6 +35,21 @@ const RULES: Record<string, RuleView> = {
     action: "Add policy",
     prompt: (r) => `${r.title}. I'll attach the policy here - please file it.`,
   },
+  renters_insurance_missing: {
+    label: "Renter's insurance",
+    icon: <ShieldIcon size={16} />,
+    dateLabel: "",
+    action: "Remind tenants",
+    prompt: (r) =>
+      `${r.title}. Send the tenants a reminder that their lease requires renter's liability insurance naming me, and to send a copy.`,
+  },
+  renters_insurance_expiring: {
+    label: "Renter's insurance",
+    icon: <ShieldIcon size={16} />,
+    dateLabel: "Policy expires",
+    action: "Ask for renewal",
+    prompt: (r) => `${r.title}. Send the tenant a reminder to send me their renewed renter's policy.`,
+  },
   signature_pending: {
     label: "Signatures",
     icon: <FileIcon size={16} />,
